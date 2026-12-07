@@ -31,14 +31,18 @@ export async function render(container, ctx) {
 
   // ---- shell
   container.innerHTML = `<div class="pv">
-    <div class="pv-main">
+    <div class="pv-top">
       <div class="view-head"><h2 id="pv-title">Timeline</h2><small id="pv-count" class="muted"></small></div>
       <p class="cost-note"><b>API-equivalent estimate</b>: costs below are computed from token usage and list prices, not billed amounts. A dash means the price is unknown.</p>
+    </div>
+    <div class="pv-cards" id="pv-cards" hidden></div>
+    <div class="pv-main">
       <div id="pv-body"></div>
     </div>
     <div class="pv-detail"><section class="detail" id="pv-detail" aria-label="Handoff detail" aria-live="polite"></section></div>
   </div>`;
   const body = container.querySelector('#pv-body');
+  const cardsEl = container.querySelector('#pv-cards');
   const detail = container.querySelector('#pv-detail');
   const titleEl = container.querySelector('#pv-title');
   const countEl = container.querySelector('#pv-count');
@@ -89,8 +93,8 @@ export async function render(container, ctx) {
     return `<article class="entry${selected ? ' selected' : ''}" data-card="${esc(c.id)}"${selected ? ' aria-current="true"' : ''}>
       <div class="entry-head">${catIcon(c.category)}<div class="entry-heading">
         <div class="row"><h3><button type="button" class="entry-title" data-open="${esc(c.id)}">${esc(c.title)}</button></h3>${tagsHtml}</div>
+        ${c.summary ? `<p class="entry-sum">${esc(c.summary)}</p>` : ''}
         ${metaHtml(c)}</div></div>
-      ${c.summary ? `<p>${esc(c.summary)}</p>` : ''}
       <div class="meta foot"><span>${icon('layers', 14)} ${tot === null ? 'No token data' : esc(fmt.compact(tot)) + ' tokens'}</span><span>${icon('dollar', 14)} ${costHtml(c)}</span>
         <button type="button" class="linklike" data-open="${esc(c.id)}">${icon('book', 14)} View handoff</button></div>
     </article>`;
@@ -103,6 +107,7 @@ export async function render(container, ctx) {
 
   async function load() {
     const token = ++S.loadToken;
+    cardsEl.hidden = true;
     body.innerHTML = '<div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div>';
     countEl.textContent = '';
     try {
@@ -115,6 +120,7 @@ export async function render(container, ctx) {
     } catch (e) {
       if (token !== S.loadToken) return;
       S.projects = null; S.timeline = null;
+      cardsEl.hidden = true;
       body.innerHTML = stateBox('error-box', `Could not load data: ${e.message}`, '<button type="button" data-act2="retry">Retry</button>');
     }
   }
@@ -216,12 +222,16 @@ export async function render(container, ctx) {
     const label = SUBVIEWS.find((x) => x[0] === S.sub)[1];
     titleEl.textContent = label;
     countEl.textContent = `${fmt.int(cards.length)} of ${fmt.int(S.timeline.total)} activities`;
-    const chip = S.localAgent ? `<div class="row" style="margin-bottom:12px"><span class="chip">${icon('user', 12)} Agent: ${esc(S.localAgent)}</span><button type="button" class="linklike" data-act2="clear-agent">Clear agent</button></div>` : '';
+    const chip = S.localAgent ? `<div class="row chip-row"><span class="chip">${icon('user', 12)} Agent: ${esc(S.localAgent)}</span><button type="button" class="linklike" data-act2="clear-agent">Clear agent</button></div>` : '';
     let html;
     if (S.sub === 'agents') html = agentsHtml(cards);
     else if (S.sub === 'milestones') html = chip + milestonesHtml(cards);
     else if (S.sub === 'files') html = filesHtml(cards);
-    else html = projectCards() + chip + `<h3 class="sect">Activity</h3>` + timelineHtml(cards);
+    else html = chip + `<h3 class="sect">Activity</h3>` + timelineHtml(cards);
+    const showCards = !['agents', 'milestones', 'files'].includes(S.sub);
+    cardsEl.hidden = !showCards;
+    const cardsHtml = showCards ? projectCards() : '';
+    cardsEl.innerHTML = cardsHtml;
     body.innerHTML = html;
   }
 
@@ -337,6 +347,7 @@ export async function render(container, ctx) {
     if (card && card.dataset.card) openHandoff(card.dataset.card);
   };
   body.addEventListener('click', onBody);
+  cardsEl.addEventListener('click', onBody);
   const onDetail = (e) => {
     // In-document anchors inside a rendered handoff must never change the app route (the hash is the router).
     const anchor = e.target.closest('a[href^="#"]');
@@ -367,7 +378,7 @@ export async function render(container, ctx) {
   };
   detail.addEventListener('click', onDetail);
   detail.addEventListener('keydown', onDetailKey);
-  S.off.push(() => { body.removeEventListener('click', onBody); detail.removeEventListener('click', onDetail); detail.removeEventListener('keydown', onDetailKey); });
+  S.off.push(() => { body.removeEventListener('click', onBody); cardsEl.removeEventListener('click', onBody); detail.removeEventListener('click', onDetail); detail.removeEventListener('keydown', onDetailKey); });
 
   S.off.push(ctx.onFilters(() => { S.handoffs.clear(); S.selected = null; S.selectedCard = null; renderDetailEmpty(); load(); }));
 

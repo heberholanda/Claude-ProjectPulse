@@ -394,7 +394,7 @@ function renderStatus() {
     const unpriced = unpricedList(p);
     const cov = typeof p.coverage === 'number' ? p.coverage : null;
     const priceWarnHtml = (cov !== null && cov < 1) || unpriced.length
-      ? `<span class="item">${pill('warn', `Pricing coverage ${cov !== null ? fmt.pct(cov) : 'incomplete'}`)} <small>${esc(unpriced.length ? 'No price for: ' + unpriced.join(', ') : 'Some requests have no known price.')}</small></span>`
+      ? `<span class="item" title="${esc(unpriced.length ? 'No price for: ' + unpriced.join(', ') : 'Some requests have no known price.')}">${pill('warn', `Pricing coverage ${cov !== null ? fmt.pct(cov) : 'incomplete'}`)} <small>${esc(unpriced.length ? 'No price for: ' + unpriced.join(', ') : 'Some requests have no known price.')}</small></span>`
       : '';
     const lines = errorLines(s);
     const listHtml = lines.length ? `<ul>${lines.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>` : '';
@@ -408,9 +408,8 @@ function renderStatus() {
       <span class="item" title="${esc(recTitle)}">Processed <b>${esc(recText)}</b></span>
       <span class="item">${errBtnHtml}</span>
       ${priceWarnHtml}
-      <span class="spacer"></span>
-      <button type="button" class="btn-sm primary" data-act="refresh"${busy ? ' disabled' : ''}>${icon('refresh', 14)} Refresh</button>
-      <button type="button" class="btn-sm" data-act="rebuild"${busy ? ' disabled' : ''}>${icon('database', 14)} Rebuild cache</button>
+      <span class="btns"><button type="button" class="btn-sm primary" data-act="refresh"${busy ? ' disabled' : ''}>${icon('refresh', 14)} Refresh</button>
+      <button type="button" class="btn-sm" data-act="rebuild"${busy ? ' disabled' : ''}>${icon('database', 14)} Rebuild cache</button></span>
       ${errDetailHtml}`;
   }
   if (html !== lastStatusHtml) {

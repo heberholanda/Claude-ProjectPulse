@@ -59,9 +59,11 @@ function srTable(caption, headers, rows) {
   return `<table class="pp-sr"><caption>${esc(caption)}</caption><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`;
 }
 
-function wrap(o, W, H, inner, table, summary) {
+function wrap(o, W, H, inner, table, summary, natural) {
   const label = String(o.label || 'Chart') + (summary ? '. ' + summary : '');
-  return `<figure class="pp-chart"><svg class="pp-svg" viewBox="0 0 ${r2(W)} ${r2(H)}" role="img" aria-label="${esc(label)}" preserveAspectRatio="xMidYMid meet">${inner}</svg>${table}</figure>`;
+  const cls = natural ? 'pp-chart pp-natural' : 'pp-chart';
+  const size = natural ? ` width="${r2(W)}" height="${r2(H)}"` : '';
+  return `<figure class="${cls}"><svg class="pp-svg" viewBox="0 0 ${r2(W)} ${r2(H)}"${size} role="img" aria-label="${esc(label)}" preserveAspectRatio="xMidYMid meet">${inner}</svg>${table}</figure>`;
 }
 
 const cIdx = (i) => ((Number.isInteger(i) && i >= 0 ? i : 0) % NCOLORS);
@@ -80,6 +82,15 @@ function xAxis(labels, xAt, plotW, top, xLabel) {
     out += `<text class="pp-ax" x="${r2(xAt(i))}" y="${r2(top + 15)}" text-anchor="middle">${esc(xLabel(labels[i], i))}</text>`;
   }
   return out;
+}
+
+/** ViewBox size for full-width time series: follows the available content width so text keeps a readable scale. */
+export function wideDims(viewport) {
+  const vw = viewport > 0 ? viewport : (typeof window !== 'undefined' ? window.innerWidth : 1200);
+  const side = vw > 700 ? (vw > 1050 ? (vw > 900 ? 248 : 200) : 220) : 0;
+  const avail = Math.min(vw - side, 1680) - 48 - 34;
+  const width = Math.round(Math.max(600, Math.min(1500, avail)) / 20) * 20;
+  return { width, height: Math.round(Math.max(240, Math.min(320, width * 0.2)) / 10) * 10 };
 }
 
 function layout(o, ticks, fmt) {
@@ -150,7 +161,7 @@ export function barChart(o = {}) {
   const table = srTable(o.label || 'Chart', ['Label', 'Value'], items.map((it) => [it.label, it.raw === null ? '' : fmt(it.raw)]));
   if (o.horizontal) {
     // Horizontal bars sit in half-width cards: a narrower viewBox keeps the labels readable instead of scaling them down.
-    const W = o.width > 0 ? o.width : 420;
+    const W = o.width > 0 ? o.width : 520;
     const rowH = 26;
     const labelW = Math.min(170, Math.max(60, Math.max(...items.map((i) => Math.min(i.label.length, 26))) * 6.2 + 12));
     const H = items.length * rowH + 24;
@@ -260,7 +271,8 @@ export function heatmap(o = {}) {
   const max = Math.max(0, ...vals.flat());
   if (!rows.length || !cols.length || !(max > 0)) return emptyState(o);
   const fmt = typeof o.valueFormat === 'function' ? (v) => String(o.valueFormat(v)) : compactNumber;
-  const cell = 22, gap = 2;
+  const gap = 2;
+  const cell = Math.max(22, Math.min(44, Math.floor(480 / cols.length) - gap));
   const left = Math.min(90, Math.max(...rows.map((r) => r.length), 1) * 6.4 + 10);
   const W = left + cols.length * (cell + gap) + 6;
   const H = rows.length * (cell + gap) + 26;
@@ -278,7 +290,7 @@ export function heatmap(o = {}) {
     });
   });
   const table = srTable(o.label || 'Chart', ['Row'].concat(cols), rows.map((rn, ri) => [rn].concat(vals[ri].map(fmt))));
-  return wrap(o, W, H, g, table, `${rows.length} by ${cols.length} grid, peak ${fmt(max)}`);
+  return wrap(o, W, H, g, table, `${rows.length} by ${cols.length} grid, peak ${fmt(max)}`, true);
 }
 
 const DAY = 86400000;
@@ -305,7 +317,8 @@ export function calendarHeatmap(o = {}) {
   const endT = parseDate(o.end) ?? Math.max(...map.keys());
   const dow = (new Date(endT).getUTCDay() + 6) % 7; // Monday = 0
   const startT = endT - dow * DAY - (weeks - 1) * 7 * DAY;
-  const cell = 11, gap = 3, left = 30, top = 16;
+  const gap = 3, left = 30, top = 16;
+  const cell = o.width > 0 ? Math.max(11, Math.min(26, Math.floor((o.width - left - 4) / weeks) - gap)) : 11;
   const W = left + weeks * (cell + gap) + 4;
   const H = top + 7 * (cell + gap) + 2;
   let g = '';
@@ -331,7 +344,7 @@ export function calendarHeatmap(o = {}) {
     }
   }
   const table = srTable(o.label || 'Chart', ['Date', 'Count'], rows);
-  return wrap(o, W, H, g, table, `last ${weeks} weeks, peak ${max} per day`);
+  return wrap(o, W, H, g, table, `last ${weeks} weeks, peak ${max} per day`, true);
 }
 
 /** Tiny inline trend: { values:[number|null], label } */

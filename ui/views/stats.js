@@ -1,7 +1,7 @@
 // Stats view: activity and resource-use metrics from /api/stats. Not productivity or quality scores.
 // Escaping convention (checked statically): every markup interpolation is esc(...), a *Html helper
 // or a chart/table builder call.
-import { esc, barChart, lineChart, heatmap, calendarHeatmap, sparkline, dataTable, sortRows } from '../charts.js';
+import { esc, barChart, lineChart, heatmap, calendarHeatmap, sparkline, dataTable, sortRows, wideDims } from '../charts.js';
 import { isNum, shortDate, labelFor, ESTIMATE_LABEL } from './usage.js';
 
 const CSS_HREF = '/views/charts.css';
@@ -126,15 +126,17 @@ function bodyHtml(data, ctx) {
   const trend = Array.isArray(data.trend) ? data.trend : [];
   const cmp = data.compare || {};
   const hours = Array.from({ length: 24 }, (_, i) => String(i).padStart(2, '0'));
+  const wd = wideDims();
   const parts = [];
-  parts.push(`<div class="pp-kpis">${kpisHtml}</div>`);
+  const countHtml = String(kpis.length);
+  parts.push(`<div class="pp-kpis pp-n${countHtml}">${kpisHtml}</div>`);
   parts.push('<div class="pp-grid2">');
   parts.push(cardHtml('Activity by category', 'Handoff activities grouped by classified category.', barChart({ items: cats, horizontal: true, label: 'Activity by category' })));
   parts.push(cardHtml('Most used models', 'Share of requests per model.', barChart({ items: models, horizontal: true, yFormat: (v) => `${Math.round(v * 10) / 10}%`, label: 'Most used models' })));
-  parts.push(cardHtml('Busiest hours', 'Requests by hour of day (local time), all days combined. Darker means more.', heatmap({ rows: ['All days'], cols: hours, values: stripData(data.byHour, 24), label: 'Busiest hours of the day' }), true));
-  parts.push(cardHtml('Busiest weekdays', 'Requests by weekday, Monday first.', heatmap({ rows: ['All hours'], cols: WEEKDAYS, values: stripData(data.byWeekday, 7), label: 'Busiest weekdays' }), true));
-  parts.push(cardHtml('Activity calendar', 'Requests per day over the last 26 weeks.', calendarHeatmap({ days: data.calendar, weeks: 26, label: 'Activity calendar' }), true));
-  parts.push(cardHtml('Sessions per day', 'Days with no sessions show no bar.', barChart({ items: spd, xLabel: shortDate, label: 'Sessions per day' }), true));
+  parts.push(cardHtml('Busiest hours', 'Requests by hour of day (local time), all days combined. Darker means more.', heatmap({ rows: ['All days'], cols: hours, values: stripData(data.byHour, 24), label: 'Busiest hours of the day' })));
+  parts.push(cardHtml('Busiest weekdays', 'Requests by weekday, Monday first.', heatmap({ rows: ['All hours'], cols: WEEKDAYS, values: stripData(data.byWeekday, 7), label: 'Busiest weekdays' })));
+  parts.push(cardHtml('Activity calendar', 'Requests per day over the last 26 weeks.', calendarHeatmap({ days: data.calendar, weeks: 26, width: wd.width, label: 'Activity calendar' }), true));
+  parts.push(cardHtml('Sessions per day', 'Days with no sessions show no bar.', barChart({ items: spd, xLabel: shortDate, label: 'Sessions per day', width: wd.width, height: wd.height }), true));
   parts.push(cardHtml('Historical trend: requests', 'Requests per day.', lineChart({ labels: trend.map((d) => d.date), series: [{ name: 'Requests', values: trend.map((d) => d.requests) }], xLabel: shortDate, label: 'Requests per day' })));
   parts.push(cardHtml('Historical trend: estimated cost', `${ESTIMATE_LABEL}. Days without a price show a gap.`, lineChart({ labels: trend.map((d) => d.date), series: [{ name: 'Estimated cost', values: trend.map((d) => d.costUsd), color: 1 }], yFormat: (v) => String(fmt.usd(v)), xLabel: shortDate, label: 'Estimated cost per day' })));
   parts.push(cardHtml('Compare projects', `${ESTIMATE_LABEL}. Sort by clicking a header.`, compareTableHtml('cmpProjects', 'Project', compareRows(cmp.projects, 'projects'), fmt), true));
@@ -193,6 +195,14 @@ export async function render(container, ctx) {
     }
   };
   container.addEventListener('click', state.onClick);
+  const vw = () => (typeof window !== 'undefined' ? window.innerWidth : 0);
+  let bucket = Math.round(vw() / 100);
+  let timer = 0;
+  state.onResize = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => { const b = Math.round(vw() / 100); if (state && state.data && b !== bucket) { bucket = b; paint(container, ctx); } }, 200);
+  };
+  if (typeof window !== 'undefined') window.addEventListener('resize', state.onResize);
   const off = ctx.onFilters(() => { if (state) load(container, ctx); });
   state.off = typeof off === 'function' ? off : null;
   await load(container, ctx);
@@ -201,6 +211,7 @@ export async function render(container, ctx) {
 export function destroy() {
   if (!state) return;
   if (state.off) state.off();
+  if (state.onResize && typeof window !== 'undefined') window.removeEventListener('resize', state.onResize);
   if (state.container && state.onClick) state.container.removeEventListener('click', state.onClick);
   state = null;
 }

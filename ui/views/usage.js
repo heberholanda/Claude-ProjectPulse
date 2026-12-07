@@ -1,7 +1,7 @@
 // Usage and costs view. Driven by /api/usage with the current filters.
 // Every cost shown is an API-equivalent estimate. Conventions used for the static escaping check:
 // each template interpolation is esc(...), a *Html(...) helper, or a chart/table builder call.
-import { esc, lineChart, barChart, stackedBarChart, donutChart, legend, dataTable, sortRows } from '../charts.js';
+import { esc, lineChart, barChart, stackedBarChart, donutChart, legend, dataTable, sortRows, wideDims } from '../charts.js';
 
 export { sortRows };
 
@@ -171,7 +171,8 @@ function noteHtml(note) {
 }
 
 function cardHtml(title, note, innerHtml, wide) {
-  return `<section class="pp-card${wide ? ' pp-wide' : ''}"><h2>${esc(title)}</h2>${noteHtml(note)}${innerHtml}</section>`;
+  const sizeClassHtml = wide === 'tall' ? ' pp-tall' : wide ? ' pp-wide' : '';
+  return `<section class="pp-card${sizeClassHtml}"><h2>${esc(title)}</h2>${noteHtml(note)}${innerHtml}</section>`;
 }
 
 function warnHtml(data) {
@@ -256,7 +257,7 @@ function bodyHtml(data, ctx) {
   const mini = (label, key, f) => {
     const val = (o) => (key === 'noCache' ? noCache(o) : isNum(o[key]) ? o[key] : null);
     const items = [{ label: 'Previous', value: val(p), color: 7 }, { label: 'Current', value: val(k), color: 0 }];
-    return `<div>${barChart({ items, yFormat: f, label })}<p class="pp-note">${esc(label)}</p></div>`;
+    return `<div>${barChart({ items, yFormat: f, label, width: 340, height: 200 })}<p class="pp-note">${esc(label)}</p></div>`;
   };
   const tokenSeries = [
     { name: 'Input', values: daily.map((d) => d.input) },
@@ -265,24 +266,25 @@ function bodyHtml(data, ctx) {
     { name: 'Cache creation', values: daily.map((d) => d.cacheWrite) },
   ];
   const tokenSeriesNoCache = [tokenSeries[0], tokenSeries[1], { ...tokenSeries[3], color: 3 }];
+  const wd = wideDims();
   const parts = [];
   const headlineHtml = kpis.filter((t) => !t.secondary).map((t) => kpiHtml(t)).join('');
   const secondaryHtml = kpis.filter((t) => t.secondary).map((t) => kpiHtml(t)).join('');
-  parts.push(`<div class="pp-kpis">${headlineHtml}</div>`);
-  parts.push(`<h2 class="pp-sub">Run counts</h2><div class="pp-kpis pp-kpis-secondary">${secondaryHtml}</div>`);
+  const countHtml = String(kpis.length);
+  parts.push(`<div class="pp-kpis pp-n${countHtml}">${headlineHtml}${secondaryHtml}</div>`);
   parts.push('<div class="pp-grid2">');
-  parts.push(cardHtml('Daily cost', `${ESTIMATE_LABEL}. Days without a price show a gap, not zero.`, lineChart({ labels, series: [{ name: 'Estimated cost', values: daily.map((d) => d.costUsd) }], yFormat: moneyFmt, xLabel: shortDate, label: 'Daily estimated cost' }), true));
-  parts.push(cardHtml('Daily tokens', `Input, output and cache tokens per day. ${CACHE_NOTE}`, stackedBarChart({ labels, series: tokenSeries, xLabel: shortDate, label: 'Daily tokens' }) + legend(tokenSeries), true));
-  parts.push(cardHtml('Daily tokens excluding cache reads', 'Input, output and cache creation tokens per day, on their own scale.', stackedBarChart({ labels, series: tokenSeriesNoCache, xLabel: shortDate, label: 'Daily tokens excluding cache reads' }) + legend(tokenSeriesNoCache), true));
+  parts.push(cardHtml('Daily cost', `${ESTIMATE_LABEL}. Days without a price show a gap, not zero.`, lineChart({ labels, series: [{ name: 'Estimated cost', values: daily.map((d) => d.costUsd) }], yFormat: moneyFmt, xLabel: shortDate, label: 'Daily estimated cost', width: wd.width, height: wd.height }), true));
+  parts.push(cardHtml('Daily tokens', `Input, output and cache tokens per day. ${CACHE_NOTE}`, stackedBarChart({ labels, series: tokenSeries, xLabel: shortDate, label: 'Daily tokens' }) + legend(tokenSeries)));
+  parts.push(cardHtml('Daily tokens excluding cache reads', 'Input, output and cache creation tokens per day, on their own scale.', stackedBarChart({ labels, series: tokenSeriesNoCache, xLabel: shortDate, label: 'Daily tokens excluding cache reads' }) + legend(tokenSeriesNoCache)));
   const bars = costBars(modelRows);
-  parts.push(cardHtml('Cost by model', `${ESTIMATE_LABEL}. Unpriced models appear in the table only.`, `<div class="pp-donut">${donutChart({ items: bars, valueFormat: moneyFmt, center: { value: moneyText(fmt, k.costUsd), caption: 'estimated' }, label: 'Estimated cost by model' })}</div>${legend(bars.map((b) => ({ name: b.label, color: b.color })))}${tableFor('model', 'Cost by model', modelColumns(fmt), modelRows, 'costUsd')}`, true));
+  parts.push(cardHtml('Cost by model', `${ESTIMATE_LABEL}. Unpriced models appear in the table only.`, `<div class="pp-donut">${donutChart({ items: bars, valueFormat: moneyFmt, center: { value: moneyText(fmt, k.costUsd), caption: 'estimated' }, label: 'Estimated cost by model' })}</div>${legend(bars.map((b) => ({ name: b.label, color: b.color })))}${tableFor('model', 'Cost by model', modelColumns(fmt), modelRows, 'costUsd')}`, 'tall'));
   parts.push(cardHtml('Cost by project', `${ESTIMATE_LABEL}. Unattributed usage could not be linked to a project.`, barChart({ items: costBars(projectRows), horizontal: true, yFormat: moneyFmt, label: 'Estimated cost by project' })));
   parts.push(cardHtml('Cost by agent', `${ESTIMATE_LABEL}. Unattributed usage could not be linked to an agent.`, barChart({ items: costBars(agentRows), horizontal: true, yFormat: moneyFmt, label: 'Estimated cost by agent' })));
   parts.push(cardHtml('Top projects', 'Sort by clicking a column header.', tableFor('project', 'Top projects', modelColumns(fmt).map((c, i) => (i === 0 ? { ...c, label: 'Project', html: (r) => `${esc(r.label)}${badgeHtml(r.labelKind)}` } : c)), projectRows, 'costUsd')));
   parts.push(cardHtml('Agents', 'Sort by clicking a column header.', tableFor('agent', 'Agents', modelColumns(fmt).map((c, i) => (i === 0 ? { ...c, label: 'Agent', html: (r) => `${esc(r.label)}${badgeHtml(r.labelKind)}` } : c)), agentRows, 'costUsd')));
   parts.push(cardHtml('Top sessions by cost', `${ESTIMATE_LABEL}. Sessions without a price show a dash.`, tableFor('session', 'Top sessions by cost', sessionColumns(fmt), sessions, 'costUsd'), true));
-  parts.push(cardHtml('Period comparison', 'Current period against the previous period of equal length.', `<div class="pp-grid2">${mini('Estimated cost', 'costUsd', moneyFmt)}${mini('Total tokens (mostly cache reads)', 'totalTokens', undefined)}${mini('Tokens excluding cache reads', 'noCache', undefined)}${mini('Requests', 'requests', undefined)}</div>${tableFor('compare', 'Period comparison', comparisonColumns(fmt), cmp, 'label')}`, true));
-  parts.push(cardHtml('Cache efficiency over time', `Cache read share of input-side tokens. Overall: ${isNum(overall) ? fmt.pct(overall) : DASH}. Days without tokens show a gap.`, lineChart({ labels: cacheDaily.map((d) => d.date), series: [{ name: 'Cache hit ratio', values: cacheDaily.map((d) => (isNum(d.ratio) ? d.ratio * 100 : null)), color: 2 }], yFormat: (v) => `${Math.round(v)}%`, xLabel: shortDate, label: 'Cache efficiency over time' }), true));
+  parts.push(cardHtml('Period comparison', 'Current period against the previous period of equal length.', `<div class="pp-minis">${mini('Estimated cost', 'costUsd', moneyFmt)}${mini('Total tokens (mostly cache reads)', 'totalTokens', undefined)}${mini('Tokens excluding cache reads', 'noCache', undefined)}${mini('Requests', 'requests', undefined)}</div>${tableFor('compare', 'Period comparison', comparisonColumns(fmt), cmp, 'label')}`, true));
+  parts.push(cardHtml('Cache efficiency over time', `Cache read share of input-side tokens. Overall: ${isNum(overall) ? fmt.pct(overall) : DASH}. Days without tokens show a gap.`, lineChart({ labels: cacheDaily.map((d) => d.date), series: [{ name: 'Cache hit ratio', values: cacheDaily.map((d) => (isNum(d.ratio) ? d.ratio * 100 : null)), color: 2 }], yFormat: (v) => `${Math.round(v)}%`, xLabel: shortDate, label: 'Cache efficiency over time', width: wd.width, height: wd.height }), true));
   parts.push('</div>');
   return parts.join('');
 }
@@ -341,6 +343,14 @@ export async function render(container, ctx) {
     }
   };
   container.addEventListener('click', state.onClick);
+  const vw = () => (typeof window !== 'undefined' ? window.innerWidth : 0);
+  let bucket = Math.round(vw() / 100);
+  let timer = 0;
+  state.onResize = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => { const b = Math.round(vw() / 100); if (state && state.data && b !== bucket) { bucket = b; paint(container, ctx); } }, 200);
+  };
+  if (typeof window !== 'undefined') window.addEventListener('resize', state.onResize);
   const off = ctx.onFilters(() => { if (state) load(container, ctx); });
   state.off = typeof off === 'function' ? off : null;
   await load(container, ctx);
@@ -349,6 +359,7 @@ export async function render(container, ctx) {
 export function destroy() {
   if (!state) return;
   if (state.off) state.off();
+  if (state.onResize && typeof window !== 'undefined') window.removeEventListener('resize', state.onResize);
   if (state.container && state.onClick) state.container.removeEventListener('click', state.onClick);
   state = null;
 }

@@ -18,16 +18,19 @@ const byStr = (/** @type {string} */ a, /** @type {string} */ b) => (a < b ? -1 
  * Builds the queryable Dataset from persisted state. Costs are computed HERE with the given pricing table
  * (nothing monetary is persisted), so a pricing change never needs a JSONL rescan. Output is fully sorted
  * so identical inputs give deep-equal datasets.
+ * With `opts.consume` the raw events are removed from `state.events` while they are priced, so the raw and priced
+ * copies never coexist (the caller must reload the state before using its events again).
  * @param {CacheState} state @param {{ table: PricingTable, version: string, issues?: string[] }} pricing @param {number} nowMs
+ * @param {{ consume?: boolean }} [opts]
  * @returns {Dataset}
  */
-export function buildDataset(state, pricing, nowMs) {
+export function buildDataset(state, pricing, nowMs, opts = {}) {
   const resolver = new ProjectResolver();
   const model = deriveModel(state, resolver);
 
   /** @type {PricedEvent[]} */
   const events = [];
-  for (const ev of state.events.values()) {
+  for (const [id, ev] of state.events) {
     const c = calculateCost(ev, pricing.table);
     const agent = model.agentByFile.get(ev.source.file)
       ?? resolveAgent({ sessionId: ev.sessionId, kind: ev.agentId === 'main' ? 'main' : 'subagent', agentId: ev.agentId });
@@ -35,6 +38,7 @@ export function buildDataset(state, pricing, nowMs) {
       ...ev, agentId: agent.id, projectId: model.projectIdOfEvent(ev), costUsd: c.usd, costState: c.state,
       agentRole: agent.role, ...(agent.type ? { agentType: agent.type } : {}),
     });
+    if (opts.consume) state.events.delete(id);
   }
   events.sort((a, b) => byStr(a.ts, b.ts) || byStr(a.id, b.id));
 

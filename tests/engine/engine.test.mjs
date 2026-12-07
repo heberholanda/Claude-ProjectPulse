@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { Engine } from '../../src/engine/engine.mjs';
-import { reconcileDataset } from '../../src/engine/dataset.mjs';
+import { reconcileDataset, buildDataset } from '../../src/engine/dataset.mjs';
 import { ClaudeJsonlProvider } from '../../src/providers/session/claude-jsonl-provider.mjs';
 import { makeEnv, makeEngine, line, spyProvider, writeLines, append, writeHandoff, sleep } from './helpers.mjs';
 
@@ -493,4 +493,29 @@ test('engine without an explicit configDir falls back to CLAUDE_CONFIG_DIR and t
     if (prev === undefined) delete process.env.CLAUDE_CONFIG_DIR; else process.env.CLAUDE_CONFIG_DIR = prev;
     env.cleanup();
   }
+});
+
+withEnv('buildDataset with consume releases the raw events but gives the same dataset; engine reloads them for the next refresh', async (env) => {
+  writeLines(env.sessionFile('s1'), [
+    line(env, { id: 'm1', ts: T(0), sessionId: 's1' }),
+    line(env, { id: 'm2', ts: T(1), sessionId: 's1' }),
+  ]);
+  const e = makeEngine(env);
+  await e.refresh();
+  // fresh view of the persisted state, built twice: kept vs consumed
+  const { state: s1 } = await e.store.load();
+  const { state: s2 } = await e.store.load();
+  const pricing = { table: { version: 't', currency: 'USD', models: [] }, version: 't' };
+  const kept = buildDataset(s1, pricing, 0);
+  const eaten = buildDataset(s2, pricing, 0, { consume: true });
+  assert.equal(s1.events.size, 2);
+  assert.equal(s2.events.size, 0);
+  assert.deepEqual(eaten, kept);
+  // through the engine: dataset, then a refresh with new data must not lose the earlier events
+  const e2 = makeEngine(env);
+  assert.equal((await e2.getDataset()).events.length, 2);
+  append(env.sessionFile('s1'), line(env, { id: 'm3', ts: T(2), sessionId: 's1' }) + '\n');
+  await e2.refresh();
+  assert.deepEqual((await e2.getDataset()).events.map((x) => x.id), ['m1', 'm2', 'm3']);
+  assert.equal(e2.status().records.events, 3);
 });

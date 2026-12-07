@@ -103,8 +103,15 @@ export function deriveModel(state, resolver) {
     agentByFile.set(f.path, a);
   }
 
+  /** Memoized per cwd: events repeat a few dozen cwds 100k+ times. @type {Map<string, ResolvedProject>} */
+  const cwdMemo = new Map();
   /** @param {string} cwd */
-  const resolveCwd = (cwd) => (cwd ? resolver.resolve(cwd) : UNKNOWN_PROJECT);
+  const resolveCwd = (cwd) => {
+    if (!cwd) return UNKNOWN_PROJECT;
+    let r = cwdMemo.get(cwd);
+    if (!r) cwdMemo.set(cwd, (r = resolver.resolve(cwd)));
+    return r;
+  };
 
   const sids = [...new Set([...Object.keys(sessionMeta), ...evBySession.keys(), ...filesBySid.keys()])].sort();
   /** @type {Session[]} */

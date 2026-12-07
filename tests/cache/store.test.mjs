@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { CacheStore, newState, SCHEMA_VERSION } from '../../src/cache/store.mjs';
+import { CacheStore, newState, SCHEMA_VERSION, makeInterner } from '../../src/cache/store.mjs';
 
 const tmp = () => path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'pp-store-')), 'cache');
 const ev = (id, ts) => ({ id, sessionId: 's', agentId: 'main', cwd: '/p', ts, model: 'm', input: 1, output: 2, thinking: 0, cacheRead: 0, cacheWrite5m: 0, cacheWrite1h: 0, webSearch: 0, toolCalls: 0, source: { provider: 't', file: '/f' } });
@@ -130,4 +130,32 @@ test('clear() removes the cache and the manifest reads as missing', async () => 
   await st.save(sample());
   await st.clear();
   assert.equal((await st.load()).reason, 'missing');
+});
+
+test('load interns repeated strings so events share one instance', async () => {
+  const dir = tmp();
+  await new CacheStore({ dir }).save(sample());
+  const { state } = await new CacheStore({ dir }).load();
+  const a = state.events.get('a'), b = state.events.get('b');
+  assert.notEqual(a, b);
+  for (const k of ['sessionId', 'agentId', 'cwd', 'model']) {
+    assert.equal(a[k], b[k]);
+  }
+  assert.equal(a.source.file, b.source.file);
+  // identity check: mutating through V8 string identity is not observable, so verify via the helper itself
+  const I = makeInterner();
+  const s1 = I('x'.repeat(40) + Math.random()); // unique per call
+  const copy = s1.slice(0, -1) + s1.slice(-1);
+  assert.equal(I(copy), s1);
+  assert.equal(I(5), 5);
+});
+
+test('load reads partitions one at a time and still rejects a corrupt partition', async () => {
+  const dir = tmp();
+  const st = new CacheStore({ dir });
+  await st.save(sample());
+  await fsp.writeFile(path.join(dir, 'usage', '2026-02.json'), '{"schemaVersion":1,"events":[]}');
+  const r = await new CacheStore({ dir, loadRetries: 0 }).load();
+  assert.equal(r.state, null);
+  assert.equal(r.reason, 'partition');
 });

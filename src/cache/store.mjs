@@ -45,6 +45,28 @@ export function newState(iso) {
 const sha1 = (/** @type {string} */ s) => createHash('sha1').update(s).digest('hex');
 const sleep = (/** @type {number} */ ms) => new Promise((r) => setTimeout(r, ms));
 
+/** @returns {(s: any) => any} returns the first-seen instance of an equal string */
+export function makeInterner() {
+  /** @type {Map<string, string>} */
+  const pool = new Map();
+  return (s) => {
+    if (typeof s !== 'string') return s;
+    const hit = pool.get(s);
+    if (hit !== undefined) return hit;
+    pool.set(s, s);
+    return s;
+  };
+}
+
+/** Interns the repeated string fields of an event in place. @param {any} ev @param {(s: any) => any} I */
+export function internEvent(ev, I) {
+  ev.sessionId = I(ev.sessionId); ev.agentId = I(ev.agentId); ev.cwd = I(ev.cwd); ev.model = I(ev.model);
+  if (ev.gitBranch !== undefined) ev.gitBranch = I(ev.gitBranch);
+  if (ev.claudeVersion !== undefined) ev.claudeVersion = I(ev.claudeVersion);
+  if (ev.source) { ev.source.provider = I(ev.source.provider); ev.source.file = I(ev.source.file); }
+  if (Array.isArray(ev.alsoSeenIn)) ev.alsoSeenIn = ev.alsoSeenIn.map(I);
+}
+
 /** @param {string} ts */
 export function monthOf(ts) {
   return /^\d{4}-\d{2}/.test(ts) ? ts.slice(0, 7) : 'unknown';
@@ -112,15 +134,9 @@ export class CacheStore {
     if (!m.files || typeof m.files !== 'object' || !m.partitions || !Array.isArray(m.partitions.usage) || !m.partitionHashes) {
       return { state: null, reason: /** @type {const} */ ('corrupt') };
     }
-    /** @type {Record<string, any>} */ const parts = {};
-    const names = [...m.partitions.usage.map((/** @type {string} */ x) => `usage/${x}`), 'sessions', 'handoffs', 'errors'];
-    for (const name of names) {
-      let txt;
-      try { txt = await this.fs.readFile(this.partPath(name), 'utf8'); } catch { return { state: null, reason: /** @type {const} */ ('partition') }; }
-      if (sha1(txt) !== m.partitionHashes[name]) return { state: null, reason: /** @type {const} */ ('partition') };
-      try { parts[name] = JSON.parse(txt); } catch { return { state: null, reason: /** @type {const} */ ('partition') }; }
-      if (!parts[name] || parts[name].schemaVersion !== this.schemaVersion) return { state: null, reason: /** @type {const} */ ('schema') };
-    }
+    // Partitions are read, verified and folded into the state ONE AT A TIME, so only a single partition's
+    // text and parsed tree is alive at once (not all of them plus the final state). Repeated strings
+    // (session / agent ids, cwd, model, file paths) are interned so 125k events share a few thousand strings.
     const state = newState(String(m.createdAt ?? ''));
     state.updatedAt = String(m.updatedAt ?? '');
     state.pricingVersion = String(m.pricingVersion ?? '');
@@ -128,12 +144,30 @@ export class CacheStore {
     state.lastRefresh = m.lastRefresh && typeof m.lastRefresh === 'object' ? m.lastRefresh : {};
     state.counts = { ...state.counts, ...(m.counts ?? {}) };
     state.files = m.files;
-    for (const x of m.partitions.usage) for (const ev of parts[`usage/${x}`].events ?? []) state.events.set(ev.id, ev);
-    state.fileMeta = parts.sessions.fileMeta ?? {};
-    state.evidence = parts.sessions.evidence ?? [];
-    state.handoffRoots = parts.handoffs.roots ?? {};
-    state.errors = parts.errors.items ?? [];
-    state.errorTotal = Number(parts.errors.total) || state.errors.length;
+    const interner = makeInterner();
+    /** @param {string} name @returns {Promise<{ part: any } | { fail: 'partition'|'schema' }>} */
+    const readPart = async (name) => {
+      let txt;
+      try { txt = await this.fs.readFile(this.partPath(name), 'utf8'); } catch { return { fail: /** @type {const} */ ('partition') }; }
+      if (sha1(txt) !== m.partitionHashes[name]) return { fail: /** @type {const} */ ('partition') };
+      /** @type {any} */ let part;
+      try { part = JSON.parse(txt); } catch { return { fail: /** @type {const} */ ('partition') }; }
+      if (!part || part.schemaVersion !== this.schemaVersion) return { fail: /** @type {const} */ ('schema') };
+      return { part };
+    };
+    for (const x of m.partitions.usage) {
+      const r = await readPart(`usage/${x}`);
+      if ('fail' in r) return { state: null, reason: r.fail };
+      for (const ev of r.part.events ?? []) { internEvent(ev, interner); state.events.set(ev.id, ev); }
+    }
+    for (const name of ['sessions', 'handoffs', 'errors']) {
+      const r = await readPart(name);
+      if ('fail' in r) return { state: null, reason: r.fail };
+      const part = r.part;
+      if (name === 'sessions') { state.fileMeta = part.fileMeta ?? {}; state.evidence = part.evidence ?? []; }
+      else if (name === 'handoffs') state.handoffRoots = part.roots ?? {};
+      else { state.errors = part.items ?? []; state.errorTotal = Number(part.total) || state.errors.length; }
+    }
     this.written = { ...m.partitionHashes };
     return { state };
   }

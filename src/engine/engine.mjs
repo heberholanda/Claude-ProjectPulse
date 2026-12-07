@@ -79,6 +79,7 @@ export class Engine {
     /** @type {CacheState} */ this._state = newState(new Date(this.now()).toISOString());
     this._loaded = false;
     /** @type {string | null} */ this._loadedStamp = null;
+    this._eventsDropped = false; // raw events were consumed by a dataset build; reload before using them
     this._invalid = false; // on-disk cache exists but could not be used
     this._gen = 0;
     /** @type {Promise<void> | null} */ this._loading = null;
@@ -103,6 +104,7 @@ export class Engine {
       this._invalid = !state && reason !== 'missing';
       this._state = state ?? newState(new Date(this.now()).toISOString());
       this._loadedStamp = stamp;
+      this._eventsDropped = false;
       this._loaded = true;
       this._gen++;
     })();
@@ -151,12 +153,17 @@ export class Engine {
   async getDataset() {
     await this._load();
     const pricing = await loadPricing({ dataDir: this.pricingDir, overridePath: this.pricingOverridePath });
-    const key = `${this._gen}|${pricing.version}`;
+    let key = `${this._gen}|${pricing.version}`;
     if (this._ds?.key === key) return this._ds.ds;
+    if (this._dsBuilding?.key === key) return this._dsBuilding.p;
+    if (this._eventsDropped) { await this._load(true); key = `${this._gen}|${pricing.version}`; } // pricing changed after the raw events were released
     if (this._dsBuilding?.key === key) return this._dsBuilding.p;
     const state = this._state;
     const p = Promise.resolve().then(() => {
-      const ds = buildDataset(state, pricing, this.now());
+      // Raw events are released while pricing unless a refresh is using this state (it clones the events).
+      const consume = !this._running && state === this._state;
+      const ds = buildDataset(state, pricing, this.now(), { consume });
+      if (consume) this._eventsDropped = true;
       this._ds = { key, ds };
       return ds;
     }).finally(() => { if (this._dsBuilding?.key === key) this._dsBuilding = null; });
@@ -221,6 +228,7 @@ export class Engine {
         return { status: 'skipped', reason: 'refreshed-by-peer' };
       }
       const pricing = await loadPricing({ dataDir: this.pricingDir, overridePath: this.pricingOverridePath });
+      if (this._eventsDropped) await this._load(true); // a dataset build released the raw events meanwhile
       const base = rebuild ? newState(new Date(this.now()).toISOString()) : this._state;
       const res = await runRefresh({
         state: base, session: this.session, memory: /** @type {any} */ (this.memory), memoryDirs: this.memoryDirs,

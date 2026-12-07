@@ -55,7 +55,8 @@ export class Engine {
    * }} opts
    */
   constructor(opts) {
-    this.configDir = opts.configDir;
+    // Same default as Claude Code itself: CLAUDE_CONFIG_DIR, else ~/.claude.
+    this.configDir = opts.configDir || process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude');
     this.dataDir = opts.dataDir;
     this.ttlSeconds = opts.ttlSeconds ?? 60;
     this.keepMissing = opts.keepMissing ?? true;

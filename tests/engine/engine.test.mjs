@@ -476,3 +476,21 @@ withEnv('concurrent refresh() calls on one engine coalesce', async (env) => {
   assert.equal(a, b);
   assert.equal(spy.calls.listFiles, 1);
 });
+
+test('engine without an explicit configDir falls back to CLAUDE_CONFIG_DIR and then ~/.claude (regression)', async () => {
+  const { Engine } = await import('../../src/engine/engine.mjs');
+  const env = makeEnv();
+  const prev = process.env.CLAUDE_CONFIG_DIR;
+  try {
+    process.env.CLAUDE_CONFIG_DIR = env.configDir;
+    const viaEnv = new Engine({ dataDir: env.dataDir });
+    assert.equal(viaEnv.configDir, env.configDir);
+    assert.notEqual((await viaEnv.refresh()).status, 'failed');
+    delete process.env.CLAUDE_CONFIG_DIR;
+    const viaHome = new Engine({ dataDir: env.dataDir });
+    assert.ok(viaHome.configDir.endsWith('.claude'));
+  } finally {
+    if (prev === undefined) delete process.env.CLAUDE_CONFIG_DIR; else process.env.CLAUDE_CONFIG_DIR = prev;
+    env.cleanup();
+  }
+});

@@ -12,5 +12,25 @@
   ],
   "author": {
     "name": "Heber Holanda"
+  },
+  "userConfig": {
+    "ttlSeconds": {
+      "type": "number",
+      "title": "Cache TTL (seconds)",
+      "description": "How long the cached data counts as fresh before an incremental refresh starts. Default 60.",
+      "default": 60
+    },
+    "idleMinutes": {
+      "type": "number",
+      "title": "Server idle shutdown (minutes)",
+      "description": "The local dashboard server stops by itself after this many minutes without requests.",
+      "default": 15
+    },
+    "showButtons": {
+      "type": "boolean",
+      "title": "Show buttons above the prompt",
+      "description": "Show the Projects, Usage and Stats row above the prompt. Slash commands keep working when off.",
+      "default": true
+    }
   }
 }

@@ -35,8 +35,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - The Claude Code transcript format is internal and may change; ProjectPulse tolerates unknown fields but a future release could break collection.
 - Web-search request fees are not priced by the bundled table.
-- Behaviour inside a real interactive Claude Code session (button placement next to other mods, browser launch) is still being validated.
-- Not published to a marketplace yet.
+- The buttons were checked in a real interactive Claude Code session on Windows only; macOS and Linux are covered by CI (tests), not by manual testing.
+- The plugin is distributed through this repository's own marketplace; it is not listed in the official plugin directory.
+- History is cached in the plugin data directory, which Claude Code deletes on uninstall unless `--keep-data` is used.
 
 ## [0.0.1] - 2026-12-07
 

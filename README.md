@@ -4,7 +4,7 @@
 
 ProjectPulse is a [Claude Code](https://code.claude.com) plugin. It adds three buttons — **Projects**, **Usage** and **Stats** — above the prompt. Each one opens a dashboard in your browser, served only on `127.0.0.1`.
 
-> **Status: early development (v0.0.1).** The data engine is implemented and tested; the dashboard is still the visual prototype and is not wired to the engine yet. See the [roadmap](#roadmap). Nothing here is production-ready, and the numbers are only as good as the caveats listed under [Accuracy and limits](#accuracy-and-limits).
+> **Status: pre-release (0.1.0, unreleased).** The data engine, the incremental cache, the local server and the dashboard (Projects, Usage, Stats) are implemented and covered by automated tests, and CI passes on Linux, Windows and macOS. Still open: validation inside a real interactive Claude Code session (button placement next to other mods, browser launch), a visual pass on narrow screens, and marketplace publication. The numbers are only as good as the caveats listed under [Accuracy and limits](#accuracy-and-limits).
 
 ## Why
 
@@ -27,7 +27,7 @@ It is **not** a productivity or code-quality meter. Tokens, handoffs and activit
                        ▼
    Project / Agent resolvers · Usage collector · Pricing · Cost calculator · Correlator
                        ▼
-            Cache (JSON, incremental, atomic writes)           ← planned
+            Cache (partitioned JSON, incremental, atomic writes)
                        ▼
         Local HTTP server (127.0.0.1) ──► Dashboard UI: Projects · Usage · Stats
                        ▲
@@ -40,16 +40,16 @@ Auto Handoff is a **functional** dependency, not an architectural one: everythin
 
 | Area | What you get | Status |
 |---|---|---|
-| Buttons | Projects / Usage / Stats above the prompt, opening the dashboard | Implemented (mod tests pass; see [live-validation note](#installation)) |
+| Buttons and commands | Projects / Usage / Stats above the prompt, plus token-free slash commands `/projectpulse-projects`, `/projectpulse-usage`, `/projectpulse-stats` | Implemented (mod tests pass; see [live-validation note](#installation)) |
 | Local server | Loopback-only, token + cookie, Host/Origin checks, strict CSP, idle shutdown | Implemented |
 | Doctor | Detects whether Auto Handoff is installed, enabled and version-compatible | Implemented |
 | Handoff parser | Markdown → handoff + activity cards, 14 categories, no invented dates or statuses | Implemented |
 | Session scanner | Incremental JSONL reader (byte offsets, partial last line, truncation detection), global de-duplication | Implemented |
 | Project resolver | Groups worktrees and sub-folders of one Git repository into one project | Implemented |
-| Pricing and cost | Versioned price table, user overrides, never `$0` for unknown models, calibration from Claude Code's own cost records | Implemented |
+| Pricing and cost | Versioned price table with a per-request long-context tier, user overrides, never `$0` for unknown models, calibration from Claude Code's own cost records | Implemented |
 | Correlator | Incremental cost per handoff, with `high / medium / low / unattributed` confidence | Implemented |
-| Persistent cache | TTL (default 60 s), atomic writes, rebuild, concurrency lock | Planned |
-| Dashboard UI | Timeline, filters, charts, usage and stats views, light/dark theme | Prototype only ([`ui/prototype.html`](ui/prototype.html), demo data) |
+| Persistent cache | TTL (default 60 s), atomic writes with integrity hashes, incremental offsets, rebuild, concurrency lock | Implemented |
+| Dashboard UI | Timeline with handoff detail, combinable filters, SVG charts, Usage and Stats views, light/dark theme, no external requests | Implemented (polish and live validation in progress); the original visual prototype is kept in [`ui/prototype.html`](ui/prototype.html) |
 
 ## Requirements
 
@@ -91,8 +91,10 @@ Command line (from the plugin folder):
 
 ```bash
 node src/cli.mjs doctor --json              # Auto Handoff / Node / platform diagnostics
-node src/cli.mjs serve --route usage        # start the server and open the browser
+node src/cli.mjs serve --route usage        # start the server and open the browser (routes: projects, usage, stats)
 node src/cli.mjs serve --detach --no-open   # start in the background, print {"url": "..."}
+node src/cli.mjs refresh                    # run one incremental refresh and print aggregate counts
+node src/cli.mjs rebuild                    # drop the cache and reprocess everything
 ```
 
 ## Configuration
@@ -101,8 +103,10 @@ node src/cli.mjs serve --detach --no-open   # start in the background, print {"u
 |---|---|---|
 | `PROJECTPULSE_DATA_DIR` | Where the server keeps `server.json` and the cache | `${CLAUDE_PLUGIN_DATA}`, then the OS temp folder |
 | `PROJECTPULSE_IDLE_MINUTES` | Server idle shutdown | `15` |
+| `PROJECTPULSE_TTL_SECONDS` | How long cached data counts as fresh | `60` |
+| Plugin settings `ttlSeconds`, `idleMinutes`, `showButtons` | The same two values, and whether the button row is shown (`/plugin` configuration) | `60`, `15`, `true` |
 | `CLAUDE_CONFIG_DIR` | Claude Code config root to read | `~/.claude` |
-| `pricing.override.json` | Your own prices, merged over the bundled table (see [Pricing](#pricing-and-cost)) | none |
+| `<data dir>/pricing.override.json` | Your own prices, merged over the bundled table (see [Pricing](#pricing-and-cost)) | none |
 
 ## Data sources and privacy
 
@@ -118,7 +122,9 @@ ProjectPulse is **local-first**. It never sends handoffs, prompts, sessions or p
 |---|---|
 | `.credentials.json`, `history.jsonl` | credentials and typed prompts |
 | `api-request*` records inside transcripts | telemetry that embeds prompt content |
-| Message and prompt text | only numbers and metadata are extracted; handoff bodies are read from disk on demand, not copied into the cache |
+| Message and prompt text | only numbers and metadata are extracted from transcripts; nothing a prompt or reply says is stored |
+
+Handoff notes are the one place where text is stored: the cache keeps the parsed section text and activity summaries of each handoff (so the timeline loads instantly), while the full Markdown file is read from disk on demand and never copied. The cache lives in your plugin data directory, readable only by your user account, and the dashboard server never sends it anywhere.
 
 ProjectPulse **never modifies** Claude Code files or handoffs. Handoff content is treated as untrusted data: it is never interpreted as instructions, and Markdown is sanitized before it is rendered.
 
@@ -129,8 +135,8 @@ The local server binds only to `127.0.0.1`, requires a per-launch token delivere
 Costs are **API-equivalent estimates**: tokens × a published per-model price. They are **not** what you were billed, and for Claude Pro/Max subscriptions they are not what you paid. The UI is designed to label them that way.
 
 - Prices live in `data/pricing/pricing.v1.json`, versioned and independent from the UI. Cache writes are priced separately for the 5-minute and 1-hour tiers.
-- **A model with no known price is reported as unknown, never as `$0`**, and the dashboard shows pricing coverage. Today the bundled table covers Opus 5.5 and Sonnet 5.5; add others in a `pricing.override.json` with the same `{ "models": [...] }` format.
-- Bundled prices were inferred by regression against the `cost-state` records Claude Code writes into its own transcripts (relative error: Opus 5.5 0.02%, Sonnet 5.5 0.00%). `src/pricing/calibrate.mjs` can propose entries for other models when enough data exists, and refuses to when the data is ambiguous.
+- **A model with no known price is reported as unknown, never as `$0`**, and the dashboard shows pricing coverage. The bundled table covers Opus 5.5, Sonnet 5.5, Opus 4.8, Fable 5.1, Fable 5.2 and Haiku 5.5 (whose price depends on prompt length, applied per request). Add or correct models in `<data dir>/pricing.override.json`, same `{ "models": [...] }` format.
+- Bundled prices come from the official pricing page and were cross-checked against the `cost-state` records Claude Code writes into its own transcripts (relative error: Opus 5.5 0.02%, Sonnet 5.5 0.00%, Fable 5.1/5.2 0.00%). Opus 4.8 and Haiku 5.5 could not be verified against local data (no sessions, and aggregates that carry no per-request prompt length). `src/pricing/calibrate.mjs` can propose entries for other models when enough data exists, and refuses to when the data is ambiguous. Details: [`docs/PRICING.md`](docs/PRICING.md).
 
 ## Accuracy and limits
 
@@ -170,7 +176,7 @@ tests/                 unit tests and synthetic fixtures
 docs/                  plan, research reports, data schemas
 ```
 
-Design documents: [`docs/PLAN.md`](docs/PLAN.md) (architecture, cost strategy, cache, risks, roadmap), [`docs/research/REPORTS.md`](docs/research/REPORTS.md) and [`docs/research/SCHEMAS.md`](docs/research/SCHEMAS.md).
+Documentation: [`ARCHITECTURE`](docs/ARCHITECTURE.md), [`INSTALLATION`](docs/INSTALLATION.md), [`CONFIGURATION`](docs/CONFIGURATION.md), [`DATA-SOURCES`](docs/DATA-SOURCES.md), [`PRICING`](docs/PRICING.md), [`CACHE`](docs/CACHE.md), [`ATTRIBUTION`](docs/ATTRIBUTION.md), [`DEVELOPMENT`](docs/DEVELOPMENT.md), [`API`](docs/API.md) and the [`CHANGELOG`](CHANGELOG.md). Design history: [`docs/PLAN.md`](docs/PLAN.md), [`docs/research/REPORTS.md`](docs/research/REPORTS.md), [`docs/research/SCHEMAS.md`](docs/research/SCHEMAS.md), and the draft [`Auto Handoff proposal`](docs/proposals/auto-handoff-session-metadata.md) (not sent).
 
 ## Roadmap
 
@@ -178,13 +184,13 @@ Design documents: [`docs/PLAN.md`](docs/PLAN.md) (architecture, cost strategy, c
 |---|---|---|
 | 0 | Research and plan | Done |
 | 1a | Spike: buttons, loopback server, doctor | Done |
-| 1b | Plugin foundation: settings, slash-command fallback, CI | Next |
+| 1b | Plugin foundation: settings, slash-command fallback, CI | Done |
 | 2 | Data collection: handoffs, sessions, projects, agents | Implemented |
-| 3 | Usage and cost engine: pricing, correlation, de-duplication | Implemented (end-to-end validation pending) |
-| 4 | Persistent incremental cache | Planned |
-| 5 | Dashboard wired to the engine (Projects, Usage, Stats) | Planned |
-| 6 | Cross-platform and visual validation | Planned |
-| 7 | Documentation, packaging, marketplace | Planned |
+| 3 | Usage and cost engine: pricing, correlation, de-duplication | Implemented; validated end to end on real data (reconciliation holds) |
+| 4 | Persistent incremental cache | Implemented (cold run about 16 s for 10 GB, warm about 1 s) |
+| 5 | Dashboard wired to the engine (Projects, Usage, Stats) | Implemented; polish in progress |
+| 6 | Cross-platform and visual validation | In progress (CI green on 3 operating systems and Node 20/22; real-session validation pending) |
+| 7 | Documentation, packaging, marketplace | In progress (documentation done; marketplace publication pending) |
 
 Ideas under consideration: a data-quality panel, CSV/JSON export, and a proposal to Auto Handoff for session metadata in handoff front matter (no changes are made to Auto Handoff itself).
 

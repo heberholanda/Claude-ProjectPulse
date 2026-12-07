@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ProjectPulse</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<a class="skip" href="#view">Skip to content</a>
+<header class="top">
+  <div class="brand" id="brand"></div>
+  <div class="page-title">
+    <h1 id="page-title">Projects</h1>
+    <small id="page-sub">Handoff timeline, agent activity and estimated usage</small>
+  </div>
+  <button type="button" id="theme" class="btn theme" aria-label="Switch to dark theme" aria-pressed="false"></button>
+</header>
+<div class="notice" id="cost-notice"><strong>API-equivalent estimate.</strong> Every cost shown here is computed from token counts and public API list prices. It is an estimate, not an amount billed to you. A dash means the price is unknown.</div>
+<div id="statusbar" class="statusbar" role="status" aria-live="polite"></div>
+<div id="banner" class="banner" hidden role="alert"></div>
+<main class="layout">
+  <aside class="side" aria-label="Navigation and filters">
+    <nav id="nav" class="nav" aria-label="Main"></nav>
+    <div id="subnav" class="subnav"></div>
+    <details class="filters" id="filters-box" open>
+      <summary>Filters</summary>
+      <div id="filters"></div>
+    </details>
+  </aside>
+  <section id="view" class="view" tabindex="-1" aria-live="polite"></section>
+</main>
+<dialog id="dialog" class="dialog" aria-labelledby="dialog-title"></dialog>
+<script type="module" src="app.js"></script>
+</body>
+</html>

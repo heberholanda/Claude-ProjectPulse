@@ -1,6 +1,6 @@
 # Draft proposal: optional session metadata in Auto Handoff notes
 
-**Status: draft, not sent.** This is a local design note. Nothing here has been proposed to the Auto Handoff maintainers, and the installed copy of Auto Handoff is never modified by ProjectPulse. Opening an upstream issue or pull request requires the maintainer's explicit go-ahead.
+**Status: discussed upstream in [obie/auto-handoff#2](https://github.com/obie/auto-handoff/issues/2).** The installed copy of Auto Handoff is never modified by ProjectPulse; opening any pull request would still need the maintainer's explicit go-ahead.
 
 ## Problem
 

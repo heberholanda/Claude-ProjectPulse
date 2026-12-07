@@ -1,6 +1,6 @@
-# Draft GitHub issue for obie/auto-handoff (NOT SENT)
+# Issue opened on obie/auto-handoff: https://github.com/obie/auto-handoff/issues/2
 
-Review and edit before anything is posted. Posting is a public action and needs the maintainer's explicit go-ahead.
+This file keeps the text that was posted on 2026-12-07 with the maintainer's approval. Discussion and any follow-up happen in the issue.
 
 **Title:** Optional session metadata (session id, model, trigger) in handoff front matter
 

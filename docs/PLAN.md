@@ -357,6 +357,7 @@ This plan is the design record. The code is authoritative; the main differences 
 
 - **Cache layout (§6.1):** the implementation writes `<data dir>/cache/{manifest.json, usage/YYYY-MM.json, sessions.json, handoffs.json, errors.json, lock}`. There is no precomputed `stats.json` and no `ino`/`tailHash` per file; costs and the correlator run when the dataset is built, so a pricing change never requires a rescan. See [`CACHE.md`](CACHE.md).
 - **Attribution confidence:** `high | medium | low | unattributed`. `exact` is reserved for the Auto Handoff metadata proposal and is not produced today; the incremental cost lives in `attribution.usage.usd`. See [`ATTRIBUTION.md`](ATTRIBUTION.md).
-- **Not implemented yet** (described above as intentions): a `projectpulse export` command, a `doctor` warning about history loss on uninstall, a user-facing `keepMissing` setting (it is an `Engine` option fixed to `true`), and a UI warning when assistant records lack a recognizable `usage` block (only per-scan counters exist).
+- **Decided not to implement** (maintainer decision, 2026-12-07): a `projectpulse export` command and a `doctor` warning about history loss on uninstall. The risk is accepted and documented in [`INSTALLATION.md`](INSTALLATION.md) (uninstall with `--keep-data`).
+- **Not implemented yet:** a user-facing `keepMissing` setting (it is an `Engine` option fixed to `true`), and a UI warning when assistant records lack a recognizable `usage` block (only per-scan counters exist).
 - **Handoff text in the cache:** the parsed section text and activity summaries are cached; the raw Markdown file is not.
 - **Slash commands** are registered by the mod itself, so they cost no model tokens.

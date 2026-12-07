@@ -1,5 +1,6 @@
 // Dev-only mock server: serves ui/ and synthetic (fictional) API responses per docs/API.md.
-// Loopback only, no auth. Usage: node scripts/mock-server.mjs [port]
+// Loopback only, no auth. Usage: node scripts/mock-server.mjs [port] [--first-run]
+// --first-run starts with an empty cache and a refresh running (about 40 s), to exercise the first-run state.
 import http from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
@@ -90,7 +91,7 @@ ACTIVITIES.sort((a, b) => (a.ts < b.ts ? 1 : -1));
 const escHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 function handoffBody(h) {
   const raw = `# ${h.title}\n\n_Written ${h.ts}_\n\n` + h.activities.map((a) => `## ${a.title}\n\n${a.summary}\n\n- Category: ${a.category}\n${a.files.map((f) => `- \`${f}\``).join('\n')}\n`).join('\n') + '\n## Next steps\n\n- Review the open questions\n- Run the regression suite\n\n```js\n// <script>alert("raw text must be escaped")</script>\nconsole.log("example");\n```\n';
-  const html = `<h1>${escHtml(h.title)}</h1><p><em>Written ${escHtml(h.ts)}</em></p>` + h.activities.map((a) => `<h2>${escHtml(a.title)}</h2><p>${escHtml(a.summary)}</p><ul><li>Category: ${escHtml(a.category)}</li>${a.files.map((f) => `<li><code>${escHtml(f)}</code></li>`).join('')}</ul>`).join('') + '<h2>Next steps</h2><ul><li>Review the open questions</li><li>Run the regression suite</li></ul><pre><code>// &lt;script&gt;alert(&quot;raw text must be escaped&quot;)&lt;/script&gt;\nconsole.log(&quot;example&quot;);</code></pre>';
+  const html = `<h1>${escHtml(h.title)}</h1><p><em>Written ${escHtml(h.ts)}</em></p><p><a href="#next-steps">Jump to next steps</a></p>` + h.activities.map((a) => `<h2>${escHtml(a.title)}</h2><p>${escHtml(a.summary)}</p><ul><li>Category: ${escHtml(a.category)}</li>${a.files.map((f) => `<li><code>${escHtml(f)}</code></li>`).join('')}</ul>`).join('') + '<h2 id="next-steps">Next steps</h2><ul><li>Review the open questions</li><li>Run the regression suite</li></ul><pre><code>// &lt;script&gt;alert(&quot;raw text must be escaped&quot;)&lt;/script&gt;\nconsole.log(&quot;example&quot;);</code></pre>';
   return { raw, html };
 }
 
@@ -192,20 +193,23 @@ if (existsSync(mdPath)) { try { mockData = await import(pathToFileURL(mdPath).hr
 // ---------------------------------------------------------------- status machine
 const status = { cache: 'fresh', updatedAt: new Date().toISOString(), ttlSeconds: 300, refresh: { state: 'idle' }, records: { events: 48210, sessions: SESSIONS.length, handoffs: HANDOFFS.size, activities: ACTIVITIES.length, projects: PROJECTS.length }, errors: 3 };
 let timer = null;
+const FIRST_RUN = process.argv.includes('--first-run');
+let slowFirst = false;
 function startRefresh(rebuild) {
   if (status.refresh.state === 'running') return;
   status.cache = 'refreshing';
   status.refresh = { state: 'running', startedAt: new Date().toISOString(), filesDone: 0, filesTotal: rebuild ? 40 : 12 };
   clearInterval(timer);
   timer = setInterval(() => {
-    status.refresh.filesDone = Math.min(status.refresh.filesTotal, status.refresh.filesDone + (rebuild ? 4 : 3));
+    status.refresh.filesDone = Math.min(status.refresh.filesTotal, status.refresh.filesDone + (slowFirst ? 1 : rebuild ? 4 : 3));
     if (status.refresh.filesDone >= status.refresh.filesTotal) {
-      clearInterval(timer);
+      clearInterval(timer); slowFirst = false;
       status.cache = 'fresh'; status.updatedAt = new Date().toISOString();
       status.refresh = { state: 'idle', finishedAt: status.updatedAt };
     }
   }, 700);
 }
+if (FIRST_RUN) { slowFirst = true; status.cache = 'empty'; status.updatedAt = null; startRefresh(true); status.cache = 'empty'; }
 const statusPayload = () => ({ ...status, pricing: { version: 'mock-2026-12', coverage: 0.93, unpricedByModel: { 'acme-experimental-1': ACTIVITIES.filter((a) => a.model === 'acme-experimental-1').length } },
   doctor: { errors: ['Skipped 2 malformed lines in session sess-014 (invalid JSON)', 'Handoff h-0031 has no timestamp in its file name', 'Unreadable file permission on a worktree transcript'] } });
 
@@ -260,6 +264,6 @@ const server = http.createServer(async (req, res) => {
     else await serveStatic(res, url.pathname);
   } catch (e) { json(res, 500, { error: String(e.message || e) }); }
 });
-server.listen(Number(process.argv[2]) || 0, '127.0.0.1', () => {
+server.listen(Number(process.argv.slice(2).find((a) => /^\d+$/.test(a))) || 0, '127.0.0.1', () => {
   console.log(`ProjectPulse mock UI: http://127.0.0.1:${server.address().port}/`);
 });

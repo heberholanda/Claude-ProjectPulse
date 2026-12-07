@@ -399,5 +399,5 @@ export function dataTable({ id, caption, columns, rows, sort }) {
   const body = rows
     .map((r) => `<tr>${columns.map((c) => `<td${c.num ? ' class="pp-num"' : ''}>${c.html ? c.html(r) : esc(c.text ? c.text(r) : r[c.key])}</td>`).join('')}</tr>`)
     .join('');
-  return `<div class="pp-tablewrap"><table class="pp-table"><caption class="pp-sr">${esc(caption || '')}</caption><thead><tr>${head}</tr></thead><tbody>${body || `<tr><td colspan="${columns.length}" class="pp-muted">No rows</td></tr>`}</tbody></table></div>`;
+  return `<div class="pp-tablewrap" tabindex="0" role="region" aria-label="${esc(caption || 'Table')}"><table class="pp-table"><caption class="pp-sr">${esc(caption || '')}</caption><thead><tr>${head}</tr></thead><tbody>${body || `<tr><td colspan="${columns.length}" class="pp-muted">No rows</td></tr>`}</tbody></table></div>`;
 }

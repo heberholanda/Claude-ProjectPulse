@@ -206,11 +206,38 @@ body.dark .category-icon.red{background:#4a1d20;color:#fca5a5}
 
 @media(max-width:1180px){.pv{grid-template-columns:1fr}.pv-detail{position:static}}
 @media(max-width:1050px){.layout{grid-template-columns:220px minmax(0,1fr)}.page-title{display:none}.top{justify-content:space-between}}
-@media(max-width:650px){
-  .layout{display:block}.top{padding:12px;flex-wrap:wrap}.view{padding:14px}.statusbar,.notice,.banner{padding-left:12px;padding-right:12px}
-  .barrow{grid-template-columns:75px 1fr 65px}.side{padding:12px}
+@media(max-width:900px){
+  .top{padding:12px 16px;gap:12px}.view{padding:18px}.statusbar,.notice,.banner{padding-left:16px;padding-right:16px}
+  .layout{grid-template-columns:200px minmax(0,1fr)}
 }
-
+@media(max-width:700px){
+  .layout{display:block;min-height:0}.top{padding:10px 12px;flex-wrap:wrap;gap:8px}.view{padding:14px}
+  .statusbar,.notice,.banner{padding-left:12px;padding-right:12px}
+  .brand{font-size:20px}.brand .ico{width:28px;height:28px}
+  .barrow{grid-template-columns:75px 1fr 65px}
+  .side{padding:10px 12px}
+  .nav{display:flex;flex-wrap:wrap;gap:4px}
+  .side a.navlink{margin:0;flex:1 1 auto;justify-content:center;padding:8px 10px}
+  .filters{margin-top:10px;padding-top:8px}
+  .filters>summary{padding:8px 4px;min-height:40px;display:flex;align-items:center}
+  .filters .row2{grid-template-columns:1fr}
+  .statusbar{gap:6px 12px}.statusbar .spacer{display:none}
+  .cards{grid-template-columns:1fr}.pcard,.entry{min-width:0}
+  .costgrid{grid-template-columns:repeat(auto-fit,minmax(130px,1fr))}
+  .detail{padding:14px}.tabs button{flex:1 1 auto;justify-content:center}
+  .dialog{padding:16px}.dialog .actions{flex-wrap:wrap}
+}
+.main{min-width:0}
+.filters>summary{border-radius:4px}
+.filters>summary::marker{color:#fff}
+/* Focus rings: the sidebar is dark, but its form controls sit on light panels */
+.side .filters input:focus-visible,.side .filters select:focus-visible,.side details.multi :focus-visible,.side details.multi>summary:focus-visible{outline-color:var(--focus)}
+.side .filters .actions button:focus-visible,.side .period button:focus-visible{outline-color:#fff}
+.progress.wide{display:block;width:100%;max-width:420px;height:12px;margin:14px auto 6px}
+.building{padding:40px 20px;text-align:center;border:1px dashed var(--line);border-radius:8px;background:var(--panel)}
+.building h2{display:flex;align-items:center;justify-content:center;gap:8px;margin-bottom:10px}
+.building p{margin:8px 0}
+button.primary:focus-visible{outline-offset:3px}
 /* Additions: accessible buttons-as-links and table captions */
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .entry-title{border:0;background:none;padding:0;font:inherit;font-weight:700;color:var(--ink);text-align:left;cursor:pointer;overflow-wrap:anywhere;display:inline}

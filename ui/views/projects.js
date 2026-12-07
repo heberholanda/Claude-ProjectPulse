@@ -338,6 +338,18 @@ export async function render(container, ctx) {
   };
   body.addEventListener('click', onBody);
   const onDetail = (e) => {
+    // In-document anchors inside a rendered handoff must never change the app route (the hash is the router).
+    const anchor = e.target.closest('a[href^="#"]');
+    if (anchor) {
+      e.preventDefault();
+      let id = (anchor.getAttribute('href') || '').slice(1);
+      try { id = decodeURIComponent(id); } catch { /* keep the raw id */ }
+      if (id) {
+        const target = [...detail.querySelectorAll('[id]')].find((n) => n.id === id || n.id === `user-content-${id}`);
+        if (target) target.scrollIntoView({ block: 'start' });
+      }
+      return;
+    }
     const tab = e.target.closest('[data-tab]');
     if (tab) { S.tab = tab.dataset.tab; renderDetail(); detail.querySelector(`#tab-${S.tab}`)?.focus(); return; }
     const open = e.target.closest('[data-open]');

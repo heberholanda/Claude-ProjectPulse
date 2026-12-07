@@ -237,6 +237,8 @@ async function loadView(name) {
   $('subnav').innerHTML = '';
   clearBanner();
   const view = $('view');
+  if (isBuilding(status)) { buildingShown = true; view.innerHTML = buildingHtml(status); return; }
+  buildingShown = false;
   view.innerHTML = '<div class="loading" role="status">Loading...</div>';
   let mod;
   try {
@@ -269,7 +271,7 @@ function onHash() {
   route = r;
   setTitles();
   writeHash();
-  if (routeChanged) loadView(route);
+  if (routeChanged) { lastLive = ''; $('live').textContent = `${TITLES[route][0]} view`; loadView(route); }
   else if (changed) notify();
 }
 
@@ -293,6 +295,50 @@ const ctx = {
 };
 
 // ---------------------------------------------------------------- status bar
+let buildingShown = false;
+let lastLive = '';
+
+/** First run: nothing cached yet. Otherwise views keep showing their data while a refresh runs. */
+function isBuilding(s) {
+  if (!s) return false;
+  return s.cache === 'empty' || (!!s.refresh && s.refresh.state === 'running' && !s.updatedAt);
+}
+
+function buildingHtml(s) {
+  const r = (s && s.refresh) || {};
+  if (r.state !== 'running') {
+    const failed = r.state === 'failed';
+    return `<div class="building" role="status"><h2>${failed ? 'The cache could not be built' : 'No data yet'}</h2>
+      <p>${failed ? esc(r.error || 'The last refresh failed.') + ' ' : ''}The cache is empty. Use Refresh to build it from your Claude Code data.</p>
+      <p><button type="button" class="primary" data-act="refresh">${icon('refresh', 14)} Refresh</button></p></div>`;
+  }
+  const done = Number(r.filesDone) || 0;
+  const total = Number(r.filesTotal) || 0;
+  const pctv = total ? Math.min(100, Math.round((100 * done) / total)) : 0;
+  const progHtml = total
+    ? `<p><span class="progress wide" role="progressbar" aria-label="Cache build progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${esc(pctv)}"><i style="width:${esc(pctv)}%"></i></span></p><p>${esc(fmt.int(done))} of ${esc(fmt.int(total))} files processed (${esc(pctv)}%)</p>`
+    : '<p>Scanning your Claude Code files...</p>';
+  return `<div class="building" role="status"><h2>${icon('database', 22)} Building the cache</h2>
+    <p>Building the cache from your Claude Code data (first run can take about a minute).</p>${progHtml}
+    <p class="muted">Charts and tables appear here when it finishes. Your original files are not modified.</p></div>`;
+}
+
+function announce(msg) {
+  if (!msg || msg === lastLive) return;
+  lastLive = msg;
+  $('live').textContent = msg;
+}
+
+function liveMessage(prev, cur) {
+  if (!cur) return '';
+  const was = prev && prev.refresh && prev.refresh.state;
+  const now = cur.refresh && cur.refresh.state;
+  if (now === 'running' && was !== 'running') return 'Refresh started.';
+  if (was === 'running' && now === 'failed') return 'Refresh failed.';
+  if (was === 'running' && now !== 'running') return 'Refresh finished. Data updated.';
+  if (now === 'failed' && was !== 'failed' && prev) return 'Refresh failed.';
+  return '';
+}
 function isBusy(s) { return !!s && (s.cache === 'refreshing' || (s.refresh && s.refresh.state === 'running')); }
 
 function pill(cls, text) { return `<span class="pill ${esc(cls)}">${esc(text)}</span>`; }
@@ -368,14 +414,17 @@ function renderStatus() {
       ${errDetailHtml}`;
   }
   if (html !== lastStatusHtml) {
+    const act = document.activeElement && bar.contains(document.activeElement) ? document.activeElement.dataset.act : null;
     bar.innerHTML = html;
     lastStatusHtml = html;
+    if (act) { const again = bar.querySelector(`[data-act="${act}"]:not(:disabled)`); if (again) again.focus(); }
   }
 }
 
 async function pollStatus() {
   clearTimeout(pollTimer);
   const wasBusy = isBusy(status);
+  const prev = status;
   try {
     const s = await request('/api/status', null, { quiet: true });
     status = s;
@@ -384,20 +433,27 @@ async function pollStatus() {
     statusError = e.message;
   }
   renderStatus();
-  if (wasBusy && status && !isBusy(status)) await dataChanged();
+  announce(liveMessage(prev, status));
+  if (buildingShown) {
+    if (isBuilding(status)) $('view').innerHTML = buildingHtml(status);
+    else await dataChanged();
+  } else if (wasBusy && status && !isBusy(status)) await dataChanged();
   pollTimer = setTimeout(pollStatus, isBusy(status) ? 2000 : 15000);
 }
 
 async function dataChanged() {
   await loadOptions();
-  if (currentMod) loadView(route);
+  loadView(route);
 }
 
 async function startAction(path) {
   try {
     const s = await request(path, null, { method: 'POST' });
+    const prev = status;
     status = { ...(status || {}), ...s };
     renderStatus();
+    announce(liveMessage(prev, status));
+    if (buildingShown && isBuilding(status)) $('view').innerHTML = buildingHtml(status);
     clearTimeout(pollTimer);
     pollTimer = setTimeout(pollStatus, 1000);
   } catch { /* banner already shown */ }
@@ -405,14 +461,22 @@ async function startAction(path) {
 
 function confirmRebuild() {
   const d = $('dialog');
+  dialogOpener = document.activeElement;
   d.innerHTML = `<h2 id="dialog-title">Rebuild the cache?</h2>
     <p>This drops the local cache and reprocesses every session and handoff file from scratch. It can take a while, and numbers may be incomplete until it finishes. Your original files are not modified.</p>
     <div class="actions"><button type="button" data-act="dialog-cancel" autofocus>Cancel</button><button type="button" class="danger" data-act="dialog-confirm">Rebuild cache</button></div>`;
   if (typeof d.showModal === 'function') d.showModal(); else d.setAttribute('open', '');
+  const first = d.querySelector('[data-act="dialog-cancel"]');
+  if (first) first.focus();
 }
+let dialogOpener = null;
 function closeDialog() {
   const d = $('dialog');
-  if (typeof d.close === 'function') d.close(); else d.removeAttribute('open');
+  if (typeof d.close === 'function') d.close(); else { d.removeAttribute('open'); restoreDialogFocus(); }
+}
+function restoreDialogFocus() {
+  const back = $('statusbar').querySelector('[data-act="rebuild"]:not(:disabled)') || $('statusbar').querySelector('[data-act="refresh"]:not(:disabled)') || (dialogOpener && dialogOpener.isConnected ? dialogOpener : null) || $('view');
+  back.focus();
 }
 
 // ---------------------------------------------------------------- events
@@ -437,6 +501,22 @@ document.addEventListener('click', (e) => {
     default: break;
   }
 });
+// Dialog: the native modal traps focus and closes on Escape; restore focus on close, close on backdrop click,
+// and keep Tab inside the dialog if showModal is unavailable.
+$('dialog').addEventListener('close', restoreDialogFocus);
+$('dialog').addEventListener('click', (e) => { if (e.target === $('dialog')) closeDialog(); });
+$('dialog').addEventListener('keydown', (e) => {
+  const d = $('dialog');
+  if (e.key === 'Escape') { e.preventDefault(); closeDialog(); return; }
+  if (e.key !== 'Tab') return;
+  const items = [...d.querySelectorAll('button:not(:disabled)')];
+  if (!items.length) return;
+  const first = items[0], last = items[items.length - 1];
+  if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+  else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+});
+// Skip link: the hash is the router, so move focus instead of navigating.
+$('skip').addEventListener('click', (e) => { e.preventDefault(); $('view').focus(); $('view').scrollIntoView({ block: 'start' }); });
 $('theme').addEventListener('click', () => setTheme(!isDark()));
 $('filters').addEventListener('input', onFilterInput);
 $('filters').addEventListener('change', (e) => {
@@ -465,13 +545,14 @@ async function boot() {
   filters = fromHash.filters || cleanFilters(saved || {});
   route = fromHash.route;
   ctx.subnav = $('subnav');
-  if (window.matchMedia && window.matchMedia('(max-width: 650px)').matches) $('filters-box').open = false;
+  const narrow = window.matchMedia ? window.matchMedia('(max-width: 700px)') : null;
+  if (narrow && narrow.matches) $('filters-box').open = false;
   setTitles();
   writeHash();
   buildFilters();
   renderStatus();
   loadOptions();
-  pollStatus();
+  await pollStatus(); // status first, so a first run shows the build state instead of empty charts
   loadView(route);
 }
 boot();

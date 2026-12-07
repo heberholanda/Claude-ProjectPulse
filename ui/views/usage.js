@@ -57,11 +57,18 @@ const KPI_DEFS = [
   ['cacheWrite', 'Cache creation tokens', 'int'],
   ['requests', 'Total requests', 'int'],
   ['activeSessions', 'Active sessions', 'int'],
-  ['activeAgents', 'Active agents', 'int'],
+  ['activeAgents', 'Agents and sub-agents (runs)', 'int'],
   ['avgDailyCostUsd', 'Average daily cost', 'money'],
   ['avgSessionCostUsd', 'Average cost per session', 'money'],
   ['cacheHitRatio', 'Cache utilization', 'ratio'],
 ];
+
+const SECONDARY = new Set(['activeAgents']);
+const INFO = {
+  activeAgents: 'Counts every agent and sub-agent run in the period, so a single session can add many. It is not a count of distinct agents and is not comparable with Active sessions.',
+  cacheRead: 'Cache reads re-send the earlier conversation on every request, so they are far larger than fresh input and output tokens. They are billed at a much lower rate.',
+};
+export const CACHE_NOTE = 'Cache reads dominate token totals because every request re-reads the earlier conversation from the prompt cache. They are cheap per token, so the chart above mostly shows cache reads. The chart below leaves them out so input, output and cache creation stay visible.';
 
 export function moneyText(fmt, v) {
   return isNum(v) ? String(fmt.usd(v)) : DASH;
@@ -83,7 +90,8 @@ export function buildKpis(data, fmt) {
     if (TOKEN_KEYS.has(key) && v !== null && v >= 1e6) note.push(`${fmt.int(v)} exactly`);
     if (type === 'money') note.push(ESTIMATE_LABEL);
     if (key === 'costUsd' && isNum(k.unpricedRequests) && k.unpricedRequests > 0) note.push(`excludes ${fmt.int(k.unpricedRequests)} unpriced requests`);
-    return { key, label, type, value, note: note.join(', '), delta: computeDelta(v, isNum(p[key]) ? p[key] : null, type === 'ratio' ? 'ratio' : 'value') };
+    const info = INFO[key] || '';
+    return { key, label, type, info, secondary: SECONDARY.has(key), value, note: note.join(', '), delta: computeDelta(v, isNum(p[key]) ? p[key] : null, type === 'ratio' ? 'ratio' : 'value') };
   });
 }
 
@@ -149,8 +157,13 @@ function kpiNoteHtml(note) {
   return note ? `<div class="pp-kpi-note">${esc(note)}</div>` : '';
 }
 
+function infoHtml(t) {
+  if (!t.info) return '';
+  return ` <span class="pp-info" tabindex="0" role="img" aria-label="${esc(t.info)}" title="${esc(t.info)}">i</span>`;
+}
+
 function kpiHtml(t) {
-  return `<div class="pp-kpi"><span class="pp-kpi-label">${esc(t.label)}</span><span class="pp-kpi-value">${esc(t.value)}</span>${deltaHtml(t.delta)}${kpiNoteHtml(t.note)}</div>`;
+  return `<div class="pp-kpi"><span class="pp-kpi-label">${esc(t.label)}${infoHtml(t)}</span><span class="pp-kpi-value">${esc(t.value)}</span>${deltaHtml(t.delta)}${kpiNoteHtml(t.note)}</div>`;
 }
 
 function noteHtml(note) {
@@ -239,8 +252,10 @@ function bodyHtml(data, ctx) {
   const overall = data.cacheEfficiency && data.cacheEfficiency.overall;
   const k = data.kpis || {};
   const p = data.previous || {};
+  const noCache = (o) => (isNum(o.totalTokens) && isNum(o.cacheRead) ? o.totalTokens - o.cacheRead : null);
   const mini = (label, key, f) => {
-    const items = [{ label: 'Previous', value: isNum(p[key]) ? p[key] : null, color: 7 }, { label: 'Current', value: isNum(k[key]) ? k[key] : null, color: 0 }];
+    const val = (o) => (key === 'noCache' ? noCache(o) : isNum(o[key]) ? o[key] : null);
+    const items = [{ label: 'Previous', value: val(p), color: 7 }, { label: 'Current', value: val(k), color: 0 }];
     return `<div>${barChart({ items, yFormat: f, label })}<p class="pp-note">${esc(label)}</p></div>`;
   };
   const tokenSeries = [
@@ -249,12 +264,16 @@ function bodyHtml(data, ctx) {
     { name: 'Cache read', values: daily.map((d) => d.cacheRead) },
     { name: 'Cache creation', values: daily.map((d) => d.cacheWrite) },
   ];
+  const tokenSeriesNoCache = [tokenSeries[0], tokenSeries[1], { ...tokenSeries[3], color: 3 }];
   const parts = [];
-  const kpisHtml = kpis.map((t) => kpiHtml(t)).join('');
-  parts.push(`<div class="pp-kpis">${kpisHtml}</div>`);
+  const headlineHtml = kpis.filter((t) => !t.secondary).map((t) => kpiHtml(t)).join('');
+  const secondaryHtml = kpis.filter((t) => t.secondary).map((t) => kpiHtml(t)).join('');
+  parts.push(`<div class="pp-kpis">${headlineHtml}</div>`);
+  parts.push(`<h2 class="pp-sub">Run counts</h2><div class="pp-kpis pp-kpis-secondary">${secondaryHtml}</div>`);
   parts.push('<div class="pp-grid2">');
   parts.push(cardHtml('Daily cost', `${ESTIMATE_LABEL}. Days without a price show a gap, not zero.`, lineChart({ labels, series: [{ name: 'Estimated cost', values: daily.map((d) => d.costUsd) }], yFormat: moneyFmt, xLabel: shortDate, label: 'Daily estimated cost' }), true));
-  parts.push(cardHtml('Daily tokens', 'Input, output and cache tokens per day.', stackedBarChart({ labels, series: tokenSeries, xLabel: shortDate, label: 'Daily tokens' }) + legend(tokenSeries), true));
+  parts.push(cardHtml('Daily tokens', `Input, output and cache tokens per day. ${CACHE_NOTE}`, stackedBarChart({ labels, series: tokenSeries, xLabel: shortDate, label: 'Daily tokens' }) + legend(tokenSeries), true));
+  parts.push(cardHtml('Daily tokens excluding cache reads', 'Input, output and cache creation tokens per day, on their own scale.', stackedBarChart({ labels, series: tokenSeriesNoCache, xLabel: shortDate, label: 'Daily tokens excluding cache reads' }) + legend(tokenSeriesNoCache), true));
   const bars = costBars(modelRows);
   parts.push(cardHtml('Cost by model', `${ESTIMATE_LABEL}. Unpriced models appear in the table only.`, `<div class="pp-donut">${donutChart({ items: bars, valueFormat: moneyFmt, center: { value: moneyText(fmt, k.costUsd), caption: 'estimated' }, label: 'Estimated cost by model' })}</div>${legend(bars.map((b) => ({ name: b.label, color: b.color })))}${tableFor('model', 'Cost by model', modelColumns(fmt), modelRows, 'costUsd')}`, true));
   parts.push(cardHtml('Cost by project', `${ESTIMATE_LABEL}. Unattributed usage could not be linked to a project.`, barChart({ items: costBars(projectRows), horizontal: true, yFormat: moneyFmt, label: 'Estimated cost by project' })));
@@ -262,7 +281,7 @@ function bodyHtml(data, ctx) {
   parts.push(cardHtml('Top projects', 'Sort by clicking a column header.', tableFor('project', 'Top projects', modelColumns(fmt).map((c, i) => (i === 0 ? { ...c, label: 'Project', html: (r) => `${esc(r.label)}${badgeHtml(r.labelKind)}` } : c)), projectRows, 'costUsd')));
   parts.push(cardHtml('Agents', 'Sort by clicking a column header.', tableFor('agent', 'Agents', modelColumns(fmt).map((c, i) => (i === 0 ? { ...c, label: 'Agent', html: (r) => `${esc(r.label)}${badgeHtml(r.labelKind)}` } : c)), agentRows, 'costUsd')));
   parts.push(cardHtml('Top sessions by cost', `${ESTIMATE_LABEL}. Sessions without a price show a dash.`, tableFor('session', 'Top sessions by cost', sessionColumns(fmt), sessions, 'costUsd'), true));
-  parts.push(cardHtml('Period comparison', 'Current period against the previous period of equal length.', `<div class="pp-grid2">${mini('Estimated cost', 'costUsd', moneyFmt)}${mini('Total tokens', 'totalTokens', undefined)}${mini('Requests', 'requests', undefined)}</div>${tableFor('compare', 'Period comparison', comparisonColumns(fmt), cmp, 'label')}`, true));
+  parts.push(cardHtml('Period comparison', 'Current period against the previous period of equal length.', `<div class="pp-grid2">${mini('Estimated cost', 'costUsd', moneyFmt)}${mini('Total tokens (mostly cache reads)', 'totalTokens', undefined)}${mini('Tokens excluding cache reads', 'noCache', undefined)}${mini('Requests', 'requests', undefined)}</div>${tableFor('compare', 'Period comparison', comparisonColumns(fmt), cmp, 'label')}`, true));
   parts.push(cardHtml('Cache efficiency over time', `Cache read share of input-side tokens. Overall: ${isNum(overall) ? fmt.pct(overall) : DASH}. Days without tokens show a gap.`, lineChart({ labels: cacheDaily.map((d) => d.date), series: [{ name: 'Cache hit ratio', values: cacheDaily.map((d) => (isNum(d.ratio) ? d.ratio * 100 : null)), color: 2 }], yFormat: (v) => `${Math.round(v)}%`, xLabel: shortDate, label: 'Cache efficiency over time' }), true));
   parts.push('</div>');
   return parts.join('');

@@ -1,0 +1,13 @@
+{
+  "name": "projectpulse",
+  "owner": { "name": "Heber Holanda" },
+  "description": "Marketplace for ProjectPulse, a local dashboard for projects, usage and costs of AI coding agents.",
+  "allowCrossMarketplaceDependenciesOn": ["auto-handoff"],
+  "plugins": [
+    {
+      "name": "projectpulse",
+      "source": "./",
+      "description": "Local dashboard for projects, usage and costs of AI coding agents."
+    }
+  ]
+}

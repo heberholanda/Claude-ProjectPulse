@@ -1,0 +1,16 @@
+{
+  "name": "projectpulse",
+  "version": "0.0.1",
+  "description": "Local dashboard for projects, usage and costs of AI coding agents, built on Auto Handoff handoffs and Claude Code logs.",
+  "license": "MIT",
+  "dependencies": [
+    {
+      "name": "auto-handoff",
+      "version": "^0.1.0",
+      "marketplace": "auto-handoff"
+    }
+  ],
+  "author": {
+    "name": "Heber Holanda"
+  }
+}

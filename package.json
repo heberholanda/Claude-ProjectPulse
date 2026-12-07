@@ -1,6 +1,6 @@
 {
   "name": "projectpulse",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "type": "module",
   "description": "Local dashboard for AI-agent projects, token usage and cost, built on Claude Code logs and Auto Handoff files.",

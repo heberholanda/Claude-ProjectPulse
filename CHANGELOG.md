@@ -4,6 +4,24 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project intends to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.1] - 2026-12-07
+
+### Changed
+
+- **Dashboard layout**: content fills wide screens (capped at 1680 px), project cards span the full width with equal heights and a "Show all projects" toggle, the detail panel is sticky and becomes a drawer below 1180 px, and spacing, radius and type sizes follow one scale.
+- **Status bar** stays on a single row from 1024 px up, with icon-only buttons on narrower screens.
+- **Usage**: all KPI tiles sit in one grid, charts use the available width, and the tile for agent and sub-agent runs is relabelled "Agent runs". New chart of tokens excluding cache reads.
+- **Accessibility**: skip link, live region announcements, focus management in dialogs and the drawer, higher contrast for form-control borders, WCAG AA text contrast checked in both themes.
+- **First run**: a "Building the cache" state with progress, and a Refresh prompt when the cache is empty.
+
+### Performance
+
+- Peak memory while building the dataset dropped from about 800 MB to about 380 MB (string interning, partitions loaded one at a time, no duplicate event copies). The cache format is unchanged.
+
+### Fixed
+
+- Handoff `#anchor` links no longer change the dashboard route.
+
 ## [0.1.0] - 2026-12-07
 
 ### Added

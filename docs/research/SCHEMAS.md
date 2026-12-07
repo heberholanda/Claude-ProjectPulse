@@ -64,11 +64,11 @@ interface Activity {          // timeline card
 
 interface Attribution {
   sessionId?: string; agentId?: string; model?: string;
-  confidence: 'exact' | 'high' | 'medium' | 'low' | 'unattributed';
+  confidence: 'high' | 'medium' | 'low' | 'unattributed';   // 'exact' is reserved (needs session metadata in the handoff)
   evidence: string[];         // e.g. 'tool_use Write file_path match', 'ts within session window'
   window?: { fromTs: string; toTs: string };
   usage?: { input: number; output: number; cacheRead: number; cacheWrite: number };
-  costUsd: number | null;     // incremental
+  // incremental cost is carried in usage.usd (see src/types.d.ts AttributionRow)
 }
 ```
 

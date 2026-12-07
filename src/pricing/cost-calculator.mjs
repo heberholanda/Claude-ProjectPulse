@@ -16,8 +16,11 @@ import { lookupIn } from './pricing-provider.mjs';
 export function calculateCost(event, table) {
   const entry = lookupIn(table, event.model);
   if (!entry) return { usd: null, kind: 'api_equivalent', state: 'unknown_price', pricingVersion: table.version };
-  const p = entry.price;
   const num = (/** @type {any} */ n) => (Number.isFinite(n) ? n : 0);
+  // Long-context tier is decided per request from the whole prompt (input + cache reads + cache writes).
+  const lc = entry.price.longContext;
+  const prompt = num(event.input) + num(event.cacheRead) + num(event.cacheWrite5m) + num(event.cacheWrite1h);
+  const p = lc && prompt > lc.thresholdTokens ? lc.price : entry.price;
   const usd =
     (num(event.input) * p.input +
       num(event.output) * p.output +

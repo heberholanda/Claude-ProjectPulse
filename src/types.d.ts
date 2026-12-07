@@ -101,7 +101,9 @@ export interface SessionProvider {
 }
 
 // ---- Pricing ----
-export interface PriceRow { input: number; output: number; cacheRead: number; cacheWrite5m: number; cacheWrite1h: number; webSearchPerRequest?: number; }  // USD per million tokens
+export interface BasePrice { input: number; output: number; cacheRead: number; cacheWrite5m: number; cacheWrite1h: number; webSearchPerRequest?: number; }  // USD per million tokens
+// Optional long-context tier: applies per request when input + cacheRead + cacheWrite5m + cacheWrite1h > thresholdTokens.
+export interface PriceRow extends BasePrice { longContext?: { thresholdTokens: number; price: BasePrice }; }
 export interface PricingTable { version: string; currency: 'USD'; models: { match: string; matchType: 'exact' | 'prefix'; price: PriceRow; provenance: string }[]; }
 export interface CostResult { usd: number | null; kind: 'api_equivalent'; state: 'ok' | 'unknown_price'; pricingVersion: string; }
 

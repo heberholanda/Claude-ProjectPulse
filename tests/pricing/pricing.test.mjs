@@ -36,7 +36,7 @@ test('5m and 1h cache writes priced separately', async () => {
 
 test('unknown model gives null/unknown_price, never 0; zero tokens known model gives 0 ok', async () => {
   const { table } = await loadPricing({ dataDir: realData });
-  const r = calculateCost(ev('claude-haiku-5-5', { input: 1000 }), table);
+  const r = calculateCost(ev('claude-unknown-9-9', { input: 1000 }), table);
   assert.equal(r.usd, null);
   assert.equal(r.state, 'unknown_price');
   const z = calculateCost(ev('claude-opus-5-5'), table);
@@ -50,7 +50,9 @@ test('date and context suffixes resolve via prefix; no false prefix on digits', 
   assert.equal(lookup('claude-opus-5-5-20261201')?.match, 'claude-opus-5-5');
   assert.equal(lookup('claude-opus-5-5[1m]')?.match, 'claude-opus-5-5');
   assert.equal(lookup('claude-opus-5-50'), null);
-  assert.equal(lookup('claude-opus-4-8'), null);
+  assert.equal(lookup('claude-opus-4-8')?.match, 'claude-opus-4-8');
+  assert.equal(lookup('claude-fable-5-10'), null);
+  assert.equal(lookup('claude-haiku-5-5')?.match, 'claude-haiku-5-5');
   assert.equal(lookup(''), null);
 });
 
@@ -66,11 +68,11 @@ test('lookup: exact beats prefix, longest prefix wins', () => {
 
 test('override wins by match and changes the version', async () => {
   const base = await loadPricing({ dataDir: realData });
-  const { dir, overridePath } = await setup({ models: [entry('claude-opus-5-5', 99), entry('claude-haiku-5-5', 1)] });
+  const { dir, overridePath } = await setup({ models: [entry('claude-opus-5-5', 99), entry('claude-unknown-9-9', 1)] });
   const o = await loadPricing({ dataDir: dir, overridePath });
   assert.deepEqual(o.issues, []);
   assert.equal(calculateCost(ev('claude-opus-5-5', { input: 1e6 }), o.table).usd, 99);
-  assert.equal(calculateCost(ev('claude-haiku-5-5', { input: 1e6 }), o.table).usd, 1);
+  assert.equal(calculateCost(ev('claude-unknown-9-9', { input: 1e6 }), o.table).usd, 1);
   assert.notEqual(o.version, base.version);
   assert.match(base.version, /^pricing\.v1@[0-9a-f]{12}$/);
   const again = await loadPricing({ dataDir: dir, overridePath });
@@ -107,13 +109,13 @@ test('aggregateCost with mixed models and coverage', async () => {
   const a = aggregateCost([
     ev('claude-opus-5-5', { input: 1e6 }),
     ev('claude-sonnet-5-5', { input: 1e6, webSearch: 3 }),
-    ev('claude-haiku-5-5', { input: 5 }),
-    ev('claude-haiku-5-5', { input: 5 }),
+    ev('claude-unknown-9-9', { input: 5 }),
+    ev('claude-unknown-9-9', { input: 5 }),
   ], table);
   assert.equal(a.usd, 6);
   assert.equal(a.pricedCount, 2);
   assert.equal(a.unpricedCount, 2);
-  assert.deepEqual(a.unpricedByModel, { 'claude-haiku-5-5': 2 });
+  assert.deepEqual(a.unpricedByModel, { 'claude-unknown-9-9': 2 });
   assert.equal(a.coverage, 0.5);
   assert.equal(a.uncostedWebSearch, 3);
   assert.equal(aggregateCost([], table).coverage, 1);
@@ -170,4 +172,37 @@ test('calibrate: too few samples, missing variation, and bad fit are unreliable'
   const noisy = calibrate(synth(p, 40, 0.3, lcg(2)))[0];
   assert.equal(noisy.reliable, false);
   assert.equal(noisy.prices, null);
+});
+
+test('Fable 5.1, Fable 5.2 and Opus 4.8: known cost for 1M tokens of each type', async () => {
+  const { table } = await loadPricing({ dataDir: realData });
+  const cases = {
+    'claude-fable-5-1': { input: 10, output: 50, cacheRead: 0.25, cacheWrite5m: 12.5, cacheWrite1h: 20 },
+    'claude-fable-5-2': { input: 8, output: 40, cacheRead: 0.2, cacheWrite5m: 10, cacheWrite1h: 16 },
+    'claude-opus-4-8': { input: 5, output: 25, cacheRead: 0.5, cacheWrite5m: 6.25, cacheWrite1h: 10 },
+  };
+  for (const [model, prices] of Object.entries(cases)) {
+    for (const [k, v] of Object.entries(prices)) {
+      assert.equal(calculateCost(ev(model, { [k]: 1e6 }), table).usd, v, `${model} ${k}`);
+    }
+  }
+});
+
+test('Haiku 5.5 uses the base tier up to 100k prompt tokens and the long-context tier above it, per request', async () => {
+  const { table } = await loadPricing({ dataDir: realData });
+  // 1M output tokens with a small prompt: base 0.50
+  assert.equal(calculateCost(ev('claude-haiku-5-5', { output: 1e6 }), table).usd, 0.5);
+  // the prompt counts input + cache reads + cache writes: 60k + 60k > 100k flips the whole request to the long-context tier
+  const long = calculateCost(ev('claude-haiku-5-5', { input: 1e6, cacheRead: 60_000, cacheWrite5m: 60_000 }), table).usd;
+  assert.ok(Math.abs(long - (1e6 * 0.5 + 60_000 * 0.05 + 60_000 * 0.625) / 1e6) < 1e-12);
+  // exactly at the threshold stays on the base tier
+  assert.equal(calculateCost(ev('claude-haiku-5-5', { input: 100_000 }), table).usd, 100_000 * 0.10 / 1e6);
+});
+
+test('a malformed long-context tier is rejected without dropping the whole table', async () => {
+  const { buildTable } = await import('../../src/pricing/pricing-provider.mjs');
+  const bad = { match: 'x-model', matchType: 'exact', provenance: 't', price: { input: 1, output: 1, cacheRead: 1, cacheWrite5m: 1, cacheWrite1h: 1, longContext: { thresholdTokens: -5, price: {} } } };
+  const { table, issues } = buildTable([bad]);
+  assert.equal(table.models.length, 0);
+  assert.ok(issues.some(i => i.includes('longContext')));
 });

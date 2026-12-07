@@ -26,6 +26,13 @@ export function validateEntry(e) {
   if (p.webSearchPerRequest !== undefined && (typeof p.webSearchPerRequest !== 'number' || !Number.isFinite(p.webSearchPerRequest) || p.webSearchPerRequest < 0)) {
     return `price.webSearchPerRequest must be a finite number >= 0 (${e.match})`;
   }
+  const lc = p.longContext;
+  if (lc !== undefined) {
+    if (!lc || typeof lc !== 'object' || !Number.isFinite(lc.thresholdTokens) || lc.thresholdTokens <= 0) return `price.longContext.thresholdTokens must be a positive number (${e.match})`;
+    for (const k of REQUIRED) {
+      if (typeof lc.price?.[k] !== 'number' || !Number.isFinite(lc.price[k]) || lc.price[k] < 0) return `price.longContext.price.${k} must be a finite number >= 0 (${e.match})`;
+    }
+  }
   return null;
 }
 

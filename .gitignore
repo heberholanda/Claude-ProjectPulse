@@ -9,3 +9,4 @@ server.json
 Thumbs.db
 # Claude Code local project state
 .claude/
+tests/engine/.work-*

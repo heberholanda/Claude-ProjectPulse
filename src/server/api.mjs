@@ -149,7 +149,9 @@ export function createApi({ engine, queries, getDoctor = async () => null, versi
           if (ds) pricing = pricingOf(ds);
         }
         const doctor = await Promise.race([getDoctor().catch(() => null), new Promise((r) => setTimeout(() => r(null), 1500).unref?.())]);
-        return { status: 200, body: { ...status, pricing, doctor } };
+        // Never expose absolute install paths (they contain the user name).
+        const safeDoctor = doctor ? { ...doctor, autoHandoff: doctor.autoHandoff && (({ installPath, ...rest }) => rest)(doctor.autoHandoff) } : doctor;
+        return { status: 200, body: { ...status, pricing, doctor: safeDoctor } };
       }
 
       engine.ensureFresh();

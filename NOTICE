@@ -1,0 +1,17 @@
+ProjectPulse
+Copyright (c) 2026 Heber Holanda. Licensed under the MIT License (see LICENSE).
+
+Third-party material
+--------------------
+Font Awesome Free 5.15.4 (Solid), icon artwork by Fonticons, Inc.
+https://fontawesome.com/ - licensed CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+The icons in the dashboard prototype were converted to inline SVG outlines.
+
+Runtime plugin dependency (not bundled)
+---------------------------------------
+auto-handoff by Obie Fernandez - MIT - https://github.com/obie/auto-handoff
+
+Prior art / inspiration (no code copied)
+----------------------------------------
+Ponytail by Dietrich Gebert - MIT - https://github.com/DietrichGebert/ponytail

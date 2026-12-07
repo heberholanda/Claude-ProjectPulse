@@ -104,3 +104,51 @@ export interface SessionProvider {
 export interface PriceRow { input: number; output: number; cacheRead: number; cacheWrite5m: number; cacheWrite1h: number; webSearchPerRequest?: number; }  // USD per million tokens
 export interface PricingTable { version: string; currency: 'USD'; models: { match: string; matchType: 'exact' | 'prefix'; price: PriceRow; provenance: string }[]; }
 export interface CostResult { usd: number | null; kind: 'api_equivalent'; state: 'ok' | 'unknown_price'; pricingVersion: string; }
+
+// ---- Engine dataset (what the cache materializes and the aggregator queries) ----
+export interface PricedEvent extends UsageEvent {
+  projectId: string;
+  costUsd: number | null;               // null = unknown price, never 0
+  costState: 'ok' | 'unknown_price';
+  agentRole: 'main' | 'subagent';
+  agentType?: string;
+}
+export interface HandoffRow extends Handoff { projectId: string; }
+export interface ActivityRow extends Activity { projectId: string; }
+export interface AttributionRow {
+  handoffId: string; sessionId?: string;
+  confidence: 'high' | 'medium' | 'low' | 'unattributed';
+  evidence: string[]; window?: { fromTs: string; toTs: string };
+  usage?: { input: number; output: number; cacheRead: number; cacheWrite: number; requests: number; usd: number; unpricedRequests: number; models: string[] };
+}
+export interface Dataset {
+  generatedAt: string;
+  pricingVersion: string;
+  projects: Project[];
+  sessions: Session[];
+  agents: Agent[];
+  events: PricedEvent[];
+  handoffs: HandoffRow[];
+  activities: ActivityRow[];
+  attributions: AttributionRow[];
+  unassigned: { input: number; output: number; cacheRead: number; cacheWrite: number; requests: number; usd: number; unpricedRequests: number };
+  sessionMeta: Record<string, SessionMeta>;
+  errors: { source: string; reason: string }[];
+}
+
+export interface Filters {
+  project?: string[]; repo?: string[]; branch?: string[]; agent?: string[]; session?: string[]; model?: string[];
+  category?: string[]; status?: string[];
+  period?: 'today' | '7' | '14' | '30' | '90' | 'all' | 'custom';
+  from?: string; to?: string;            // ISO dates (inclusive); required when period = 'custom'
+  costMin?: number; costMax?: number;    // USD, applies to event/activity cost
+  q?: string;                            // text search (activities and handoff titles/summaries)
+}
+
+export interface EngineStatus {
+  cache: 'empty' | 'fresh' | 'stale' | 'refreshing';
+  updatedAt?: string; ttlSeconds: number;
+  refresh: { state: 'idle' | 'running' | 'failed'; startedAt?: string; finishedAt?: string; filesDone?: number; filesTotal?: number; error?: string };
+  records: { events: number; sessions: number; handoffs: number; activities: number; projects: number };
+  errors: number;
+}

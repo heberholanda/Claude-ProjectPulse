@@ -13,6 +13,8 @@ const flag = (n) => argv.includes(n);
 const opt = (n) => { const i = argv.indexOf(n); return i > 0 ? argv[i + 1] : undefined; };
 const dataDir = process.env.PROJECTPULSE_DATA_DIR || process.env.CLAUDE_PLUGIN_DATA || join(os.tmpdir(), 'projectpulse-spike');
 const route = opt('--route') ?? 'projects';
+const port = opt('--port') === undefined ? 0 : Number(opt('--port'));
+if (!Number.isInteger(port) || port < 0 || port > 65535) { console.error('invalid --port'); process.exit(2); }
 const withRoute = (u) => `${u}#/${route}`;
 
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
@@ -33,6 +35,33 @@ function openBrowser(url) {
   spawn(c, a, { detached: true, stdio: 'ignore', windowsHide: true }).on('error', () => {}).unref();
 }
 
+/** Build the real engine lazily; the engine module may not exist yet. */
+async function makeEngine() {
+  let mod;
+  try { mod = await import('./engine/engine.mjs'); }
+  catch (e) {
+    if (e?.code === 'ERR_MODULE_NOT_FOUND' && /engine[\\/]engine\.mjs/.test(String(e.message))) throw new Error('the ProjectPulse engine is not installed in this build (src/engine/engine.mjs is missing)');
+    throw e;
+  }
+  const options = {
+    ttlSeconds: Number(process.env.PROJECTPULSE_TTL_SECONDS) || 60,
+    dataDir,
+    configDir: process.env.CLAUDE_CONFIG_DIR || undefined,
+  };
+  if (typeof mod.createEngine === 'function') return mod.createEngine(options);
+  if (typeof mod.Engine === 'function') return new mod.Engine(options);
+  throw new Error('the engine module does not export createEngine or Engine');
+}
+
+async function runOnce(kind) {
+  await mkdir(dataDir, { recursive: true });
+  const engine = await makeEngine();
+  await engine[kind]();
+  const st = engine.status();
+  // aggregates only: never print paths or content
+  console.log(JSON.stringify({ command: kind, cache: st.cache, updatedAt: st.updatedAt, records: st.records, errors: st.errors, refresh: { state: st.refresh?.state } }));
+}
+
 async function serve() {
   await mkdir(dataDir, { recursive: true });
   let url = await existing();
@@ -49,7 +78,8 @@ async function serve() {
     return finish(url, true);
   }
   if (url) return finish(url, true);
-  const s = await startServer({ dataDir, idleMinutes: Number(process.env.PROJECTPULSE_IDLE_MINUTES) || 15 });
+  const engine = await makeEngine();
+  const s = await startServer({ dataDir, port, engine, idleMinutes: Number(process.env.PROJECTPULSE_IDLE_MINUTES) || 15 });
   for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => s.close());
   finish(s.url, false);
   await s.closed;
@@ -62,9 +92,12 @@ function finish(url, exit) {
   if (exit) setTimeout(() => process.exit(0), 100);
 }
 
+try {
 if (cmd === 'serve') await serve();
+else if (cmd === 'refresh' || cmd === 'rebuild') await runOnce(cmd);
 else if (cmd === 'doctor') {
   const d = await doctor();
   if (flag('--json')) console.log(JSON.stringify(d, null, 2));
   else console.log(`auto-handoff: ${d.autoHandoff.state} (${d.autoHandoff.note}) | node ${d.node.version} ${d.node.ok ? 'ok' : 'FAIL'} | ${d.platform}`);
-} else { console.error('usage: cli.mjs serve [--route usage] [--detach] [--no-open] | doctor [--json]'); process.exit(2); }
+} else { console.error('usage: cli.mjs serve [--route usage] [--port N] [--detach] [--no-open] | refresh | rebuild | doctor [--json]'); process.exit(2); }
+} catch (e) { console.error(`error: ${e instanceof Error ? e.message : 'unexpected failure'}`); process.exit(1); }

@@ -17,7 +17,9 @@ const req = (port, path, headers = {}) => new Promise((resolve, reject) => {
 
 test('server: security and routes', async () => {
   const dir = await tmp();
-  const s = await startServer({ dataDir: dir });
+  const ui = await tmp();
+  await writeFile(join(ui, 'index.html'), '<!doctype html><title>t</title><a href="#/projects">projects</a> <a href="#/usage">usage</a> <a href="#/stats">stats</a>');
+  const s = await startServer({ dataDir: dir, uiDir: ui });
   try {
     assert.equal(s.server.address().address, '127.0.0.1');
     const info = JSON.parse(await readFile(join(dir, 'server.json'), 'utf8'));
@@ -38,7 +40,7 @@ test('server: security and routes', async () => {
     const home = await req(s.port, '/', c);
     assert.equal(home.status, 200);
     assert.match(home.body, /#\/projects.*#\/usage.*#\/stats/s);
-    assert.match(home.headers['content-security-policy'], /^default-src 'self'/);
+    assert.match(home.headers['content-security-policy'], /^default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'$/);
     assert.equal(home.headers['x-content-type-options'], 'nosniff');
     assert.equal(home.headers['referrer-policy'], 'no-referrer');
     assert.equal(home.headers['access-control-allow-origin'], undefined);
@@ -48,7 +50,7 @@ test('server: security and routes', async () => {
     assert.equal(h.pid, process.pid);
     assert.ok(h.doctor.autoHandoff);
     assert.equal((await req(s.port, '/nothing', c)).status, 404);
-  } finally { await s.close(); }
+  } finally { await s.close(); await rm(ui, { recursive: true, force: true }); }
   await assert.rejects(access(join(dir, 'server.json')));
   await rm(dir, { recursive: true, force: true });
 });

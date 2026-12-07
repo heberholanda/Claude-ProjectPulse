@@ -51,4 +51,4 @@ A handoff with `unattributed` confidence receives no usage; its activity cards s
 - **A handoff written after the session ended** (for example, by hand) can only be `medium`, `low` or `unattributed`, and a handoff whose time falls outside every session span is `unattributed`.
 - **Clock and zone assumptions.** Name times are interpreted in the machine's local time zone; moving a project between zones or editing a name changes the inferred time.
 - **Cost is API-equivalent** and subject to the price table caveats in [`PRICING.md`](PRICING.md).
-- A planned improvement, not implemented, is a proposal to Auto Handoff for optional session metadata in handoff front matter (a draft is in `docs/proposals/`; nothing has been sent).
+- A planned improvement, not implemented, is a proposal to Auto Handoff for optional session metadata in handoff front matter (raised upstream in [obie/auto-handoff#2](https://github.com/obie/auto-handoff/issues/2)).

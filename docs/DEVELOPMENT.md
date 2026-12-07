@@ -22,7 +22,7 @@ data/pricing/          pricing.v1.json
 ui/                    dashboard (ES modules, no build); prototype.html is the original demo
 scripts/               mock server, mock data, real-data scripts, pricing verifier
 tests/                 node:test suites mirroring src/, plus synthetic fixtures
-docs/                  this documentation, PLAN.md (design), API.md, research/, proposals/
+docs/                  this documentation, PLAN.md (design), API.md, research/
 ```
 
 ## Running the tests

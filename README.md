@@ -183,7 +183,7 @@ tests/                 unit tests and synthetic fixtures
 docs/                  plan, research reports, data schemas
 ```
 
-Documentation: [`ARCHITECTURE`](docs/ARCHITECTURE.md), [`INSTALLATION`](docs/INSTALLATION.md), [`CONFIGURATION`](docs/CONFIGURATION.md), [`DATA-SOURCES`](docs/DATA-SOURCES.md), [`PRICING`](docs/PRICING.md), [`CACHE`](docs/CACHE.md), [`ATTRIBUTION`](docs/ATTRIBUTION.md), [`DEVELOPMENT`](docs/DEVELOPMENT.md), [`API`](docs/API.md) and the [`CHANGELOG`](CHANGELOG.md). Design history: [`docs/PLAN.md`](docs/PLAN.md), [`docs/research/REPORTS.md`](docs/research/REPORTS.md), [`docs/research/SCHEMAS.md`](docs/research/SCHEMAS.md), and the draft [`Auto Handoff proposal`](docs/proposals/auto-handoff-session-metadata.md) (not sent).
+Documentation: [`ARCHITECTURE`](docs/ARCHITECTURE.md), [`INSTALLATION`](docs/INSTALLATION.md), [`CONFIGURATION`](docs/CONFIGURATION.md), [`DATA-SOURCES`](docs/DATA-SOURCES.md), [`PRICING`](docs/PRICING.md), [`CACHE`](docs/CACHE.md), [`ATTRIBUTION`](docs/ATTRIBUTION.md), [`DEVELOPMENT`](docs/DEVELOPMENT.md), [`API`](docs/API.md) and the [`CHANGELOG`](CHANGELOG.md). Design history: [`docs/PLAN.md`](docs/PLAN.md), [`docs/research/REPORTS.md`](docs/research/REPORTS.md), [`docs/research/SCHEMAS.md`](docs/research/SCHEMAS.md).
 
 ## Roadmap
 
@@ -199,7 +199,7 @@ Documentation: [`ARCHITECTURE`](docs/ARCHITECTURE.md), [`INSTALLATION`](docs/INS
 | 6 | Cross-platform and visual validation | Done for Windows (real session) and CI on Linux, macOS and Windows with Node 20 and 22 |
 | 7 | Documentation, packaging, marketplace | Done: documentation, icon and a self-hosted marketplace (`/plugin marketplace add heberholanda/Claude-ProjectPulse`) |
 
-Ideas under consideration: a data-quality panel, CSV/JSON export, and a proposal to Auto Handoff for session metadata in handoff front matter (no changes are made to Auto Handoff itself).
+Ideas under consideration: a data-quality panel, CSV/JSON export, and a suggestion to Auto Handoff for session metadata in handoff front matter, discussed in [obie/auto-handoff#2](https://github.com/obie/auto-handoff/issues/2) (ProjectPulse never changes Auto Handoff itself).
 
 ## Contributing
 

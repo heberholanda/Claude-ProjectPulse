@@ -26,7 +26,7 @@ const catLabel = (c) => String(c || 'other').replace(/^./, (x) => x.toUpperCase(
 export async function render(container, ctx) {
   destroy();
   const { icon, fmt } = ctx;
-  st = { sub: 'timeline', shown: PAGE, timeline: null, projects: null, selected: null, selectedCard: null, tab: 'summary', handoffs: new Map(), localAgent: '', loadToken: 0, detailToken: 0, off: [] };
+  st = { sub: 'timeline', shown: PAGE, timeline: null, projects: null, selected: null, selectedCard: null, tab: 'summary', handoffs: new Map(), localAgent: '', cardsOpen: false, drawerOpen: false, loadToken: 0, detailToken: 0, off: [] };
   const S = st;
 
   // ---- shell
@@ -39,10 +39,13 @@ export async function render(container, ctx) {
     <div class="pv-main">
       <div id="pv-body"></div>
     </div>
-    <div class="pv-detail"><section class="detail" id="pv-detail" aria-label="Handoff detail" aria-live="polite"></section></div>
+    <div class="pv-detail" id="pv-drawer"><button type="button" class="drawer-close" data-close aria-label="Close handoff detail">${icon('close', 16)} Close</button><section class="detail" id="pv-detail" aria-label="Handoff detail" aria-live="polite"></section></div>
+    <div class="pv-backdrop" id="pv-backdrop" data-close hidden></div>
   </div>`;
   const body = container.querySelector('#pv-body');
   const cardsEl = container.querySelector('#pv-cards');
+  const drawer = container.querySelector('#pv-drawer');
+  const backdrop = container.querySelector('#pv-backdrop');
   const detail = container.querySelector('#pv-detail');
   const titleEl = container.querySelector('#pv-title');
   const countEl = container.querySelector('#pv-count');
@@ -138,9 +141,9 @@ export async function render(container, ctx) {
       const sel = selectedProjects.has(p.id);
       const moreBranchesHtml = (p.branches || []).length > 3 ? `<small class="muted">+${esc((p.branches || []).length - 3)}</small>` : '';
       return `<article class="pcard${sel ? ' selected' : ''}">
-        <h3>${icon('folder', 18)} <button type="button" class="entry-title" data-project="${esc(p.id)}" aria-pressed="${sel ? 'true' : 'false'}" title="Filter the timeline by this project">${esc(p.name)}</button></h3>
+        <h3>${icon('folder', 18)} <button type="button" class="entry-title" data-project="${esc(p.id)}" aria-pressed="${sel ? 'true' : 'false'}" title="Filter the timeline by ${esc(p.name)}">${esc(p.name)}</button></h3>
         <small class="muted">${esc(p.gitRemote ? p.gitRemote : (p.rootPaths && p.rootPaths[0]) || 'No repository')}</small>
-        <div class="row" style="margin-top:6px"><span class="tag">${esc(status)}</span>${(p.branches || []).slice(0, 3).map((b) => `<span class="chip">${icon('branch', 12)} ${esc(b)}</span>`).join('')}${moreBranchesHtml}</div>
+        <div class="row row-top"><span class="tag">${esc(status)}</span>${(p.branches || []).slice(0, 3).map((b) => `<span class="chip">${icon('branch', 12)} ${esc(b)}</span>`).join('')}${moreBranchesHtml}</div>
         <dl>
           <dt>First activity</dt><dd>${esc(fmt.date(p.firstTs))}</dd>
           <dt>Last activity</dt><dd>${esc(fmt.date(p.lastTs))}</dd>
@@ -154,7 +157,7 @@ export async function render(container, ctx) {
         ${recent ? `<div class="recent">${icon('clock', 13)} Recent: ${esc(recent.title)} <span class="muted">(${esc(fmt.date(recent.ts))})</span></div>` : ''}
       </article>`;
     }).join('');
-    return `<h3 class="sect">Projects</h3><div class="cards">${cardsHtml}</div>`;
+    return `<div class="cards-head"><h3 class="sect">Projects</h3><button type="button" class="linklike cards-toggle" data-act2="cards-toggle" aria-expanded="${esc(S.cardsOpen)}" hidden></button></div><div class="cards">${cardsHtml}</div>`;
   }
 
   function timelineHtml(cards) {
@@ -216,6 +219,42 @@ export async function render(container, ctx) {
     return `<div class="costpanel"><table><thead><tr><th scope="col">File</th><th scope="col">Activities</th><th scope="col">Last touched</th></tr></thead><tbody>${rowsHtml}</tbody></table></div>${m.size > 300 ? '<p class="cost-note">Showing the 300 most touched files.</p>' : ''}`;
   }
 
+  // Fit project cards to the available width: fill each row, avoid a lone orphan card, and show one row until expanded.
+  function layoutCards() {
+    const grid = cardsEl.querySelector('.cards');
+    if (!grid) return;
+    const list = [...grid.children];
+    const n = list.length;
+    const w = grid.clientWidth;
+    if (!n || !w) return;
+    const min = 250, gap = 12;
+    let cols = Math.min(6, Math.max(1, Math.floor((w + gap) / (min + gap))));
+    if (n <= cols) cols = n;
+    else if (n <= 12) {
+      let c = cols;
+      while (c > 1 && n % c !== 0) c -= 1;
+      if (c >= 2 && c >= Math.ceil(cols / 2)) cols = c;
+    }
+    grid.dataset.cols = String(cols);
+    grid.classList.toggle('few', n <= 2);
+    const limit = cols * 2; // two rows stay visible; more are folded behind the toggle
+    const more = n > limit;
+    list.forEach((el, i) => { el.hidden = more && !S.cardsOpen && i >= limit && !el.classList.contains('selected'); });
+    const tg = cardsEl.querySelector('.cards-toggle');
+    if (tg) {
+      tg.hidden = !more;
+      tg.textContent = S.cardsOpen ? 'Show fewer projects' : `Show all ${fmt.int(n)} projects`;
+      tg.setAttribute('aria-expanded', String(S.cardsOpen));
+    }
+  }
+  let ro = null;
+  if (typeof ResizeObserver !== 'undefined') {
+    let raf = 0;
+    ro = new ResizeObserver(() => { cancelAnimationFrame(raf); raf = requestAnimationFrame(layoutCards); });
+    ro.observe(cardsEl);
+    S.off.push(() => { ro.disconnect(); cancelAnimationFrame(raf); });
+  }
+
   function renderBody() {
     if (!S.timeline) return;
     const cards = visibleCards();
@@ -230,8 +269,10 @@ export async function render(container, ctx) {
     else html = chip + `<h3 class="sect">Activity</h3>` + timelineHtml(cards);
     const showCards = !['agents', 'milestones', 'files'].includes(S.sub);
     cardsEl.hidden = !showCards;
+    container.querySelector('.pv').classList.toggle('no-detail', S.sub === 'agents' || S.sub === 'files');
     const cardsHtml = showCards ? projectCards() : '';
     cardsEl.innerHTML = cardsHtml;
+    layoutCards();
     body.innerHTML = html;
   }
 
@@ -258,7 +299,7 @@ export async function render(container, ctx) {
       panelHtml = serverSanitizedHtml ? `<div class="md">${serverSanitizedHtml}</div>` : '<p class="muted">No rendered content available.</p>';
     } else {
       const actsHtml = (h.activities || []).map((a) => {
-        const fileChipsHtml = (a.files || []).length ? `<div class="chips" style="margin-top:6px">${a.files.map((f) => `<span class="chip">${esc(f)}</span>`).join('')}</div>` : '';
+        const fileChipsHtml = (a.files || []).length ? `<div class="chips chips-top">${a.files.map((f) => `<span class="chip">${esc(f)}</span>`).join('')}</div>` : '';
         return `<div class="mini-act${a.id === S.selectedCard ? ' selected' : ''}">
           <div class="row"><strong>${esc(a.title)}</strong><span class="tag">${esc(catLabel(a.category))}</span>${a.status ? `<span class="tag status-${esc(a.status)}">${esc(STATUS_LABEL[a.status] || a.status)}</span>` : ''}</div>
           ${a.summary ? `<p>${esc(a.summary)}</p>` : ''}
@@ -275,7 +316,7 @@ export async function render(container, ctx) {
           <dt>Cost attribution</dt><dd><span class="conf ${esc(conf)}">${esc(conf)}</span> <small class="muted">cost figures are API-equivalent estimates</small></dd>
         </dl>
         ${evidenceBlockHtml}
-        <h4 style="margin-top:14px">Activities (${esc((h.activities || []).length)})</h4>
+        <h4 class="act-head">Activities (${esc((h.activities || []).length)})</h4>
         ${actsHtml || '<p class="muted">No activities were extracted from this handoff.</p>'}`;
     }
     detail.innerHTML = `<div class="entry-head detail-head">${catIcon(cat)}<div class="entry-heading"><h2>${esc(h.title)}</h2>
@@ -312,9 +353,58 @@ export async function render(container, ctx) {
       detail.innerHTML = stateBox('error-box', `Could not load the handoff: ${e.message}`, `<button type="button" data-open="${esc(cardId)}">Retry</button>`);
     }
   }
-  function revealDetail() {
-    if (window.matchMedia && window.matchMedia('(max-width: 1180px)').matches) detail.scrollIntoView({ block: 'start' });
+  // Below 1180px the detail panel opens as an overlay drawer (Escape, close button, backdrop, focus trap and focus return).
+  const mq = typeof window !== 'undefined' && window.matchMedia ? window.matchMedia('(max-width: 1180px)') : null;
+  const isDrawerMode = () => !!(mq && mq.matches);
+  let opener = null;
+  function openDrawer() {
+    if (!isDrawerMode()) return;
+    if (!S.drawerOpen) opener = document.activeElement && document.activeElement !== document.body ? document.activeElement : null;
+    S.drawerOpen = true;
+    drawer.classList.add('open');
+    drawer.setAttribute('role', 'dialog');
+    drawer.setAttribute('aria-modal', 'true');
+    drawer.setAttribute('aria-label', 'Handoff detail');
+    backdrop.hidden = false;
+    document.body.classList.add('drawer-open');
+    drawer.scrollTop = 0;
+    drawer.querySelector('.drawer-close').focus();
   }
+  function closeDrawer(restore = true) {
+    if (!S.drawerOpen) return;
+    S.drawerOpen = false;
+    drawer.classList.remove('open');
+    drawer.removeAttribute('role');
+    drawer.removeAttribute('aria-modal');
+    drawer.removeAttribute('aria-label');
+    backdrop.hidden = true;
+    document.body.classList.remove('drawer-open');
+    if (restore && opener && opener.isConnected) opener.focus();
+    opener = null;
+  }
+  function revealDetail() { openDrawer(); }
+  const onDrawerKey = (e) => {
+    if (!S.drawerOpen) return;
+    if (e.key === 'Escape') { e.preventDefault(); closeDrawer(); return; }
+    if (e.key !== 'Tab') return;
+    const f = [...drawer.querySelectorAll('button:not([disabled]), a[href], [tabindex]:not([tabindex="-1"]), summary')].filter((x) => x.offsetParent !== null);
+    if (!f.length) return;
+    const first = f[0], last = f[f.length - 1];
+    if (!drawer.contains(document.activeElement)) { e.preventDefault(); first.focus(); }
+    else if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+  };
+  const onClose = (e) => { if (e.target.closest('[data-close]')) closeDrawer(); };
+  document.addEventListener('keydown', onDrawerKey);
+  drawer.addEventListener('click', onClose);
+  backdrop.addEventListener('click', onClose);
+  const onMq = () => { if (!isDrawerMode()) closeDrawer(false); };
+  if (mq && mq.addEventListener) mq.addEventListener('change', onMq);
+  S.off.push(() => {
+    document.removeEventListener('keydown', onDrawerKey); drawer.removeEventListener('click', onClose); backdrop.removeEventListener('click', onClose);
+    if (mq && mq.removeEventListener) mq.removeEventListener('change', onMq);
+    closeDrawer(false);
+  });
 
   // ---- events (delegated)
   const onBody = (e) => {
@@ -338,7 +428,8 @@ export async function render(container, ctx) {
         const before = S.shown; S.shown += PAGE; renderBody();
         const next = body.querySelectorAll('.entry')[before];
         if (next) next.querySelector('button')?.focus();
-      } else if (a === 'retry') load();
+      } else if (a === 'cards-toggle') { S.cardsOpen = !S.cardsOpen; layoutCards(); }
+      else if (a === 'retry') load();
       else if (a === 'clear') ctx.setFilters({});
       else if (a === 'clear-agent') { S.localAgent = ''; renderBody(); }
       return;
@@ -380,7 +471,7 @@ export async function render(container, ctx) {
   detail.addEventListener('keydown', onDetailKey);
   S.off.push(() => { body.removeEventListener('click', onBody); cardsEl.removeEventListener('click', onBody); detail.removeEventListener('click', onDetail); detail.removeEventListener('keydown', onDetailKey); });
 
-  S.off.push(ctx.onFilters(() => { S.handoffs.clear(); S.selected = null; S.selectedCard = null; renderDetailEmpty(); load(); }));
+  S.off.push(ctx.onFilters(() => { closeDrawer(false); S.handoffs.clear(); S.selected = null; S.selectedCard = null; renderDetailEmpty(); load(); }));
 
   renderDetailEmpty();
   await load();

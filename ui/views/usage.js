@@ -57,7 +57,7 @@ const KPI_DEFS = [
   ['cacheWrite', 'Cache creation tokens', 'int'],
   ['requests', 'Total requests', 'int'],
   ['activeSessions', 'Active sessions', 'int'],
-  ['activeAgents', 'Agents and sub-agents (runs)', 'int'],
+  ['activeAgents', 'Agent runs', 'int'],
   ['avgDailyCostUsd', 'Average daily cost', 'money'],
   ['avgSessionCostUsd', 'Average cost per session', 'money'],
   ['cacheHitRatio', 'Cache utilization', 'ratio'],
@@ -65,7 +65,7 @@ const KPI_DEFS = [
 
 const SECONDARY = new Set(['activeAgents']);
 const INFO = {
-  activeAgents: 'Counts every agent and sub-agent run in the period, so a single session can add many. It is not a count of distinct agents and is not comparable with Active sessions.',
+  activeAgents: 'Agents and sub-agents (runs). Counts every agent and sub-agent run in the period, so a single session can add many. It is not a count of distinct agents and is not comparable with Active sessions.',
   cacheRead: 'Cache reads re-send the earlier conversation on every request, so they are far larger than fresh input and output tokens. They are billed at a much lower rate.',
 };
 export const CACHE_NOTE = 'Cache reads dominate token totals because every request re-reads the earlier conversation from the prompt cache. They are cheap per token, so the chart above mostly shows cache reads. The chart below leaves them out so input, output and cache creation stay visible.';

@@ -22,6 +22,7 @@ const PROJECTS = [
   { id: 'p-lumen', name: 'Lumen Dashboard', gitRemote: 'git.example.test/acme/lumen', branches: ['main', 'feat/charts'] },
   { id: 'p-harbor', name: 'Harbor Pipeline', gitRemote: 'git.example.test/acme/harbor', branches: ['main', 'infra/runners', 'feat/cache'] },
   { id: 'p-quill', name: 'Quill Docs', gitRemote: 'git.example.test/acme/quill-docs', branches: ['main'] },
+  { id: 'p-long', name: 'Extremely Long Project Name Used To Verify Truncation And Wrapping In Cards', gitRemote: 'https://git.example.test/acme-organisation/a-repository-with-a-very-long-name-for-layout-checks.git', branches: ['main', 'feature/very-long-branch-name-for-layout-verification', 'fix/another-quite-long-branch-name', 'release/2026.12', 'chore/deps-1', 'chore/deps-2', 'chore/deps-3', 'chore/deps-4', 'chore/deps-5', 'chore/deps-6', 'chore/deps-7', 'chore/deps-8'] },
 ];
 const AGENTS = [{ id: 'a-planner', label: 'planner-agent' }, { id: 'a-dev', label: 'dev-agent' }, { id: 'a-test', label: 'test-agent' }, { id: 'a-docs', label: 'docs-agent' }, { id: 'a-infra', label: 'infra-agent' }];
 const MODELS = ['example-sonnet-4', 'example-haiku-4', 'example-opus-4', 'acme-experimental-1'];

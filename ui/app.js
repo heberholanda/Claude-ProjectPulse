@@ -152,7 +152,7 @@ function buildFilters() {
   const periodsHtml = PERIOD_BUTTONS.map(([v, l]) => `<button type="button" data-period="${esc(v)}" aria-pressed="false">${esc(l)}</button>`).join('');
   $('filters').innerHTML = `
     <label for="f-q">Search text</label>
-    <input type="search" id="f-q" data-field="q" placeholder="Search activities and handoffs" autocomplete="off">
+    <input type="search" id="f-q" data-field="q" placeholder="Search activities" autocomplete="off">
     <div class="flabel" id="f-period-label">Period</div>
     <div class="period" role="group" aria-labelledby="f-period-label">${periodsHtml}</div>
     <div class="row2" id="f-custom" hidden>
@@ -163,7 +163,7 @@ function buildFilters() {
       <div><label for="f-cmin">Min cost (USD)</label><input type="number" id="f-cmin" data-field="costMin" min="0" step="0.01" inputmode="decimal"></div>
       <div><label for="f-cmax">Max cost (USD)</label><input type="number" id="f-cmax" data-field="costMax" min="0" step="0.01" inputmode="decimal"></div>
     </div>
-    <div class="flabel" style="margin-top:14px">Scope</div>
+    <div class="flabel scope-label">Scope</div>
     ${groupsHtml}
     <div class="actions"><button type="button" data-act="clear-filters">${icon('close', 14)} Clear filters</button></div>`;
   syncFilterUI();
@@ -402,14 +402,14 @@ function renderStatus() {
       ? `<div class="status-detail" id="status-detail"><strong>${esc(fmt.int(nerr))} source records could not be read.</strong> They are skipped and never counted as $0.${listHtml}</div>`
       : '';
     html = `
-      <span class="item">${icon('clock', 14)} Last updated <b>${esc(s.updatedAt ? fmt.dateTime(s.updatedAt) : 'never')}</b></span>
-      <span class="item">${icon('database', 14)} Cache ${pill(cacheCls, s.cache || 'unknown')}</span>
-      <span class="item">${icon('refresh', 14)} Refresh ${refreshHtml}</span>
-      <span class="item" title="${esc(recTitle)}">Processed <b>${esc(recText)}</b></span>
+      <span class="item" title="Last updated">${icon('clock', 14)} <span class="lbl">Last updated</span> <b>${esc(s.updatedAt ? fmt.dateTime(s.updatedAt) : 'never')}</b></span>
+      <span class="item" title="Cache status">${icon('database', 14)} <span class="lbl">Cache</span> ${pill(cacheCls, s.cache || 'unknown')}</span>
+      <span class="item" title="Refresh status">${icon('refresh', 14)} <span class="lbl">Refresh</span> ${refreshHtml}</span>
+      <span class="item item-proc" title="${esc(recTitle)}"><span class="lbl">Processed</span> <b>${esc(recText)}</b></span>
       <span class="item">${errBtnHtml}</span>
       ${priceWarnHtml}
-      <span class="btns"><button type="button" class="btn-sm primary" data-act="refresh"${busy ? ' disabled' : ''}>${icon('refresh', 14)} Refresh</button>
-      <button type="button" class="btn-sm" data-act="rebuild"${busy ? ' disabled' : ''}>${icon('database', 14)} Rebuild cache</button></span>
+      <span class="btns"><button type="button" class="btn-sm primary" data-act="refresh" title="Refresh" aria-label="Refresh"${busy ? ' disabled' : ''}>${icon('refresh', 14)} <span class="lbl">Refresh</span></button>
+      <button type="button" class="btn-sm" data-act="rebuild" title="Rebuild cache" aria-label="Rebuild cache"${busy ? ' disabled' : ''}>${icon('database', 14)} <span class="lbl">Rebuild cache</span></button></span>
       ${errDetailHtml}`;
   }
   if (html !== lastStatusHtml) {

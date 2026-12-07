@@ -89,13 +89,16 @@ export function wideDims(viewport) {
   const vw = viewport > 0 ? viewport : (typeof window !== 'undefined' ? window.innerWidth : 1200);
   const side = vw > 700 ? (vw > 1050 ? (vw > 900 ? 248 : 200) : 220) : 0;
   const avail = Math.min(vw - side, 1680) - 48 - 34;
-  const width = Math.round(Math.max(600, Math.min(1500, avail)) / 20) * 20;
-  return { width, height: Math.round(Math.max(240, Math.min(320, width * 0.2)) / 10) * 10 };
+  const width = Math.round(Math.max(320, Math.min(1500, avail)) / 20) * 20;
+  const height = width < 600 ? Math.round(width * 0.62) : Math.round(Math.max(240, Math.min(320, width * 0.2)) / 10) * 10;
+  return { width, height };
 }
 
+const narrow = () => typeof window !== 'undefined' && window.innerWidth <= 700;
+
 function layout(o, ticks, fmt) {
-  const W = o.width > 0 ? o.width : 640;
-  const H = o.height > 0 ? o.height : 260;
+  const W = o.width > 0 ? o.width : (narrow() ? 400 : 640);
+  const H = o.height > 0 ? o.height : (narrow() ? 230 : 260);
   const widest = Math.max(...ticks.map((t) => fmt(t).length), 1);
   const left = Math.max(34, Math.min(80, widest * 6.4 + 12));
   const m = { left, right: 12, top: 10, bottom: 26 };
@@ -161,7 +164,7 @@ export function barChart(o = {}) {
   const table = srTable(o.label || 'Chart', ['Label', 'Value'], items.map((it) => [it.label, it.raw === null ? '' : fmt(it.raw)]));
   if (o.horizontal) {
     // Horizontal bars sit in half-width cards: a narrower viewBox keeps the labels readable instead of scaling them down.
-    const W = o.width > 0 ? o.width : 520;
+    const W = o.width > 0 ? o.width : (narrow() ? 360 : 520);
     const rowH = 26;
     const labelW = Math.min(170, Math.max(60, Math.max(...items.map((i) => Math.min(i.label.length, 26))) * 6.2 + 12));
     const H = items.length * rowH + 24;

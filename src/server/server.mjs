@@ -7,7 +7,7 @@ import { doctor as realDoctor } from '../doctor.mjs';
 import { createApi } from './api.mjs';
 import { serveStatic, DEFAULT_UI_DIR } from './static.mjs';
 
-export const VERSION = '0.0.1';
+export const VERSION = '0.1.0';
 export const MAX_URL_LENGTH = 4096;
 export const CSP = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 

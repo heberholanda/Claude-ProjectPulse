@@ -4,7 +4,7 @@
 
 ProjectPulse is a [Claude Code](https://code.claude.com) plugin. It adds three buttons — **Projects**, **Usage** and **Stats** — above the prompt. Each one opens a dashboard in your browser, served only on `127.0.0.1`.
 
-> **Status: pre-release (0.1.0, unreleased).** The data engine, the incremental cache, the local server and the dashboard (Projects, Usage, Stats) are implemented and covered by automated tests, and CI passes on Linux, Windows and macOS. Still open: validation inside a real interactive Claude Code session (button placement next to other mods, browser launch), a visual pass on narrow screens, and marketplace publication. The numbers are only as good as the caveats listed under [Accuracy and limits](#accuracy-and-limits).
+> **Status: 0.1.0 (first release).** The data engine, the incremental cache, the local server and the dashboard (Projects, Usage, Stats) are implemented and covered by automated tests, and CI passes on Linux, Windows and macOS. The buttons were validated in a real interactive Claude Code session on Windows; macOS and Linux are covered by CI only. The numbers are only as good as the caveats listed under [Accuracy and limits](#accuracy-and-limits).
 
 ## Why
 
@@ -60,7 +60,14 @@ Auto Handoff is a **functional** dependency, not an architectural one: everythin
 
 ## Installation
 
-ProjectPulse is not published to a marketplace yet. To try it from source:
+Install from this repository's own marketplace:
+
+```
+/plugin marketplace add heberholanda/Claude-ProjectPulse
+/plugin install projectpulse@projectpulse
+```
+
+Or try it from source:
 
 ```bash
 git clone https://github.com/heberholanda/Claude-ProjectPulse.git
@@ -76,7 +83,7 @@ Auto Handoff comes from a different marketplace. If it is not installed yet:
 
 The marketplace manifest sets `allowCrossMarketplaceDependenciesOn: ["auto-handoff"]`, which is what lets Claude Code resolve that dependency automatically in a normal install. If the dependency is missing or disabled, Claude Code disables ProjectPulse and reports it in `/plugin` and `claude plugin list`.
 
-> **Live validation:** the buttons are covered by `claude plugin test`, and the server survives a detached launch from a shell. Behaviour inside a real interactive session (button placement next to other mods, browser launch) is still being validated.
+> **Validation:** the buttons are covered by `claude plugin test` and were checked in a real interactive Claude Code session on Windows. macOS and Linux are covered by CI (tests only), not by manual testing.
 
 ### Update and uninstall
 
@@ -189,8 +196,8 @@ Documentation: [`ARCHITECTURE`](docs/ARCHITECTURE.md), [`INSTALLATION`](docs/INS
 | 3 | Usage and cost engine: pricing, correlation, de-duplication | Implemented; validated end to end on real data (reconciliation holds) |
 | 4 | Persistent incremental cache | Implemented (cold run about 16 s for 10 GB, warm about 1 s) |
 | 5 | Dashboard wired to the engine (Projects, Usage, Stats) | Implemented; polish in progress |
-| 6 | Cross-platform and visual validation | In progress (CI green on 3 operating systems and Node 20/22; real-session validation pending) |
-| 7 | Documentation, packaging, marketplace | In progress (documentation done; marketplace publication pending) |
+| 6 | Cross-platform and visual validation | Done for Windows (real session) and CI on Linux, macOS and Windows with Node 20 and 22 |
+| 7 | Documentation, packaging, marketplace | Done: documentation, icon and a self-hosted marketplace (`/plugin marketplace add heberholanda/Claude-ProjectPulse`) |
 
 Ideas under consideration: a data-quality panel, CSV/JSON export, and a proposal to Auto Handoff for session metadata in handoff front matter (no changes are made to Auto Handoff itself).
 

@@ -149,7 +149,8 @@ export function barChart(o = {}) {
   const tipOf = (it) => it.title || `${it.label}: ${it.raw === null ? '—' : fmt(it.raw)}`;
   const table = srTable(o.label || 'Chart', ['Label', 'Value'], items.map((it) => [it.label, it.raw === null ? '' : fmt(it.raw)]));
   if (o.horizontal) {
-    const W = o.width > 0 ? o.width : 640;
+    // Horizontal bars sit in half-width cards: a narrower viewBox keeps the labels readable instead of scaling them down.
+    const W = o.width > 0 ? o.width : 420;
     const rowH = 26;
     const labelW = Math.min(170, Math.max(60, Math.max(...items.map((i) => Math.min(i.label.length, 26))) * 6.2 + 12));
     const H = items.length * rowH + 24;

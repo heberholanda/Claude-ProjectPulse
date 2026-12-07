@@ -46,6 +46,8 @@ export function labelFor(kind, raw) {
   return { text: s, kind: 'normal' };
 }
 
+const TOKEN_KEYS = new Set(['totalTokens', 'input', 'output', 'cacheRead', 'cacheWrite']);
+
 const KPI_DEFS = [
   ['costUsd', 'Total estimated cost', 'money'],
   ['totalTokens', 'Total tokens', 'int'],
@@ -75,8 +77,10 @@ export function buildKpis(data, fmt) {
     if (v === null) value = DASH;
     else if (type === 'money') value = String(fmt.usd(v));
     else if (type === 'ratio') value = String(fmt.pct(v));
+    else if (TOKEN_KEYS.has(key) && v >= 1e6) value = String(fmt.compact(v)); // 25.2B instead of a number that wraps the tile
     else value = String(fmt.int(v));
     const note = [];
+    if (TOKEN_KEYS.has(key) && v !== null && v >= 1e6) note.push(`${fmt.int(v)} exactly`);
     if (type === 'money') note.push(ESTIMATE_LABEL);
     if (key === 'costUsd' && isNum(k.unpricedRequests) && k.unpricedRequests > 0) note.push(`excludes ${fmt.int(k.unpricedRequests)} unpriced requests`);
     return { key, label, type, value, note: note.join(', '), delta: computeDelta(v, isNum(p[key]) ? p[key] : null, type === 'ratio' ? 'ratio' : 'value') };

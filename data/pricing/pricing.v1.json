@@ -1,0 +1,18 @@
+{
+  "version": "pricing.v1",
+  "currency": "USD",
+  "models": [
+    {
+      "match": "claude-opus-5-5",
+      "matchType": "prefix",
+      "price": { "input": 4.00, "output": 20.00, "cacheRead": 0.20, "cacheWrite5m": 5.00, "cacheWrite1h": 8.00 },
+      "provenance": "regression over cost-state, 46 sessions, 2026-12-07 (relative error < 0.03%). INFERRED price, not official. webSearchPerRequest omitted: no variation in the data, so web search has no accounted cost."
+    },
+    {
+      "match": "claude-sonnet-5-5",
+      "matchType": "prefix",
+      "price": { "input": 2.00, "output": 10.00, "cacheRead": 0.10, "cacheWrite5m": 2.50, "cacheWrite1h": 4.00 },
+      "provenance": "regression over cost-state, 46 sessions, 2026-12-07 (relative error < 0.03%). INFERRED price, not official. webSearchPerRequest omitted: no variation in the data, so web search has no accounted cost."
+    }
+  ]
+}
